@@ -46,8 +46,8 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          # 项目仍是 AGP 7.3 + Gradle 7.6.3，官方支持 JDK 11，兼容性最好。
-          java-version: '11'
+          # package_info_plus 等插件以 Java 17 编译（invalid source release 报错），必须用 JDK 17。
+          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
