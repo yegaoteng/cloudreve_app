@@ -46,7 +46,8 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # 项目仍是 AGP 7.3 + Gradle 7.6.3，官方支持 JDK 11，兼容性最好。
+          java-version: '11'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -99,7 +100,7 @@ jobs:
 
       - name: Build APK
         run: |
-          set -euo pipefail
+          set -uo pipefail
           VERSION="$(awk '/^version:/{print $2}' pubspec.yaml | cut -d+ -f1)"
           BUILD_NUMBER="$(awk '/^version:/{print $2}' pubspec.yaml | cut -d+ -f2)"
           if [ -z "$BUILD_NUMBER" ]; then BUILD_NUMBER=1; fi
@@ -107,7 +108,22 @@ jobs:
           flutter build apk --release \
             --build-name="$VERSION" \
             --build-number="$BUILD_NUMBER" \
-            --dart-define=APP_VERSION="$VERSION"
+            --dart-define=APP_VERSION="$VERSION" 2>&1 | tee /tmp/build-apk.log
+          rc=${PIPESTATUS[0]}
+
+          if [ "$rc" -ne 0 ]; then
+            echo "::group::Build APK failure log"
+            tail -n 120 /tmp/build-apk.log
+            echo "::endgroup::"
+            # 关键错误行同时写成 annotation，便于从 API 直接定位原因。
+            grep -Ei 'FAILURE|What went wrong|Execution failed|error:|^\* Try|Caused by|Could not|Unsupported|Exception' \
+              /tmp/build-apk.log | tail -n 20 | while IFS= read -r line; do
+              escaped="${line//%/%25}"
+              escaped="${escaped//$'\r'/%0D}"
+              echo "::error::$escaped"
+            done
+            exit "$rc"
+          fi
 
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
