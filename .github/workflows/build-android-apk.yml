@@ -107,6 +107,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # GitHub 默认以 -e 执行 run 脚本；这里自行处理退出码，保证失败时能回传日志。
+          set +e
           set -uo pipefail
           VERSION="$(awk '/^version:/{print $2}' pubspec.yaml | cut -d+ -f1)"
           BUILD_NUMBER="$(awk '/^version:/{print $2}' pubspec.yaml | cut -d+ -f2)"
