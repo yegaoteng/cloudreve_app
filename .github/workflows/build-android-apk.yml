@@ -122,11 +122,12 @@ jobs:
             echo "::group::Build APK failure log"
             tail -n 120 /tmp/build-apk.log
             echo "::endgroup::"
-            # 关键错误行同时写成 annotation，便于从 API 直接定位原因。
-            grep -Ei 'FAILURE|What went wrong|Execution failed|error:|^\* Try|Caused by|Could not|Unsupported|Exception' \
-              /tmp/build-apk.log | tail -n 20 | while IFS= read -r line; do
-              escaped="${line//%/%25}"
+            # 日志尾部同时写成 annotation，便于从 API 直接定位原因。
+            tail -n 40 /tmp/build-apk.log | while IFS= read -r line; do
+              escaped="${line:0:900}"
+              escaped="${escaped//%/%25}"
               escaped="${escaped//$'\r'/%0D}"
+              [ -z "$escaped" ] && continue
               echo "::error::$escaped"
             done
             # 日志 blob 在受限网络里读不到，回传一份到 commit comment 便于诊断。
@@ -139,11 +140,12 @@ jobs:
           open('/tmp/comment-payload.json', 'w', encoding='utf-8').write(
               json.dumps({"body": body}))
           PY
-            curl -sS -X POST \
+            code=$(curl -sS -o /tmp/comment-response.json -w '%{http_code}' -X POST \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Content-Type: application/json" \
               "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
-              --data-binary @/tmp/comment-payload.json || true
+              --data-binary @/tmp/comment-payload.json || echo curl_failed)
+            echo "::error::commit_comment_api_status=$code"
             exit "$rc"
           fi
 
