@@ -117,11 +117,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final result = await api.login(
         email: email,
         password: password,
-        // Turnstile token 与图片验证码共用 captcha 字段，由服务端按类型校验。
+        // Cloudreve v4 后端按 captcha_type 取字段：
+        // - normal：captcha=用户输入，ticket=/site/captcha 返回的票据；
+        // - turnstile / cap：ticket=验证 token（服务端拿它去 siteverify）；
+        // - recaptcha：captcha=验证 token。
+        // 之前把 Turnstile token 放进 captcha，后端会拿空的 ticket 校验，
+        // 于是即使 widget 验证通过也返回 "Captcha validation failed"。
         captcha: turnstile
-            ? _turnstileToken
+            ? null
             : (needCaptcha ? _captchaCtrl.text.trim() : null),
-        ticket: (!turnstile && needCaptcha) ? _captcha?.ticket : null,
+        ticket: turnstile
+            ? _turnstileToken
+            : (needCaptcha ? _captcha?.ticket : null),
       );
       await ref
           .read(authProvider.notifier)

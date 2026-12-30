@@ -31,7 +31,7 @@ class CloudflareTurnstileView extends StatefulWidget {
   /// 使用 Cloudflare 中国网络脚本（challenges.cloudflare-cn.com）。
   final bool chinaNetwork;
 
-  /// 验证成功，返回一次性 token（直接作为登录接口的 `captcha` 提交）。
+  /// 验证成功，返回一次性 token（作为登录接口的 `ticket` 提交）。
   final ValueChanged<String> onToken;
 
   /// 验证失败 / 出错。

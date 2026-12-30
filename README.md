@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 ## 定制说明
 
 - 站点地址与名称：`lib/core/network/fixed_site.dart` 的 `fixedSiteUrl` / `fixedSite`，改这里即可换站点。
-- Cloudflare 验证码：站点后台把登录验证码设为 Cloudflare Turnstile 后，App 从 `/api/v4/site/config/basic` 读取 `captcha_type` 与 `turnstile_site_id` 自动渲染 widget，验证得到的 token 作为 `captcha` 字段提交给 `/session/token`。若配置接口无法下发 Site Key，可在 `fixed_site.dart` 里手动填写 `fixedTurnstileSiteKey`；国内网络 widget 把 `fixedTurnstileChinaNetwork` 改为 `true`。
+- Cloudflare 验证码：站点后台把登录验证码设为 Cloudflare Turnstile 后，App 从 `/api/v4/site/config/basic` 读取 `captcha_type` 与 `turnstile_site_id` 自动渲染 widget，验证得到的 token 作为 `ticket` 字段提交给 `/session/token`（与官方前端一致；普通图片验证码才是 `captcha` + `ticket`）。若配置接口无法下发 Site Key，可在 `fixed_site.dart` 里手动填写 `fixedTurnstileSiteKey`；国内网络 widget 把 `fixedTurnstileChinaNetwork` 改为 `true`。
 - 依赖变动：新增 `webview_flutter: 4.8.0`（Flutter 3.24 / Dart 3.5 可用），首次构建前先执行 `flutter pub get` 重新生成 `pubspec.lock`。
 - 若站点另外开启了 Cloudflare 全站 Managed Challenge / Zero Trust 访问策略，还需要在策略中放行客户端请求并同步 `cf_clearance` cookie，本定制未包含该部分。
 
