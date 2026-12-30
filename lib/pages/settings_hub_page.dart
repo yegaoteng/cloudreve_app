@@ -15,7 +15,6 @@ import '../widgets/settings/update_settings_row.dart';
 import 'about_page.dart';
 import 'downloads_page.dart';
 import 'settings_page.dart';
-import 'site_list_page.dart';
 
 /// 统一设置入口（悬浮侧边栏 →「设置」）。
 ///
@@ -51,21 +50,6 @@ class SettingsHubPage extends ConsumerWidget {
           SectionTitle.settings(l10n.t('外观')),
           const SettingsCard(
             children: [ThemeSettingRow(), LanguageSettingRow()],
-          ),
-          const SizedBox(height: 20),
-          SectionTitle.settings(l10n.t('站点')),
-          SettingsCard(
-            children: [
-              SettingsTile(
-                icon: Icons.dns_outlined,
-                title: l10n.t('管理站点'),
-                subtitle: l10n.t('添加、切换、编辑或删除站点'),
-                trailing: const SettingsChevron(),
-                onTap: () => Navigator.of(context).push(
-                  appPageRoute(builder: (_) => const SiteListPage()),
-                ),
-              ),
-            ],
           ),
           const SizedBox(height: 20),
           SectionTitle.settings(l10n.t('下载')),

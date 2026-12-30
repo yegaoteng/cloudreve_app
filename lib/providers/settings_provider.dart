@@ -1,15 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/i18n/app_language.dart';
+import '../core/network/fixed_site.dart';
 import '../core/update/update_interval.dart';
 import '../models/site.dart';
-import 'sites_provider.dart';
 import 'storage_provider.dart';
 
-/// 应用设置：主题模式 + 界面语言 + 当前站点 id + 下载设置 + 检查更新频率。
+/// 应用设置：主题模式 + 界面语言 + 下载设置 + 检查更新频率。
 class AppSettings {
   final String themeMode; // system / light / dark
-  final String? currentSiteId;
 
   /// 界面语言（默认跟随系统）。
   final AppLanguage language;
@@ -25,7 +24,6 @@ class AppSettings {
 
   const AppSettings({
     this.themeMode = 'system',
-    this.currentSiteId,
     this.language = AppLanguage.system,
     this.multiThreadDownload = false,
     this.downloadThreadCount = 4,
@@ -34,7 +32,6 @@ class AppSettings {
 
   AppSettings copyWith({
     String? themeMode,
-    String? currentSiteId,
     AppLanguage? language,
     bool? multiThreadDownload,
     int? downloadThreadCount,
@@ -42,7 +39,6 @@ class AppSettings {
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
-        currentSiteId: currentSiteId ?? this.currentSiteId,
         language: language ?? this.language,
         multiThreadDownload: multiThreadDownload ?? this.multiThreadDownload,
         downloadThreadCount: downloadThreadCount ?? this.downloadThreadCount,
@@ -59,7 +55,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final storage = ref.read(storageProvider);
     return AppSettings(
       themeMode: storage.getThemeMode(),
-      currentSiteId: storage.getCurrentSiteId(),
       language: AppLanguage.fromValue(storage.getLanguage()),
       multiThreadDownload: storage.getMultiThreadDownload(),
       downloadThreadCount: storage.getDownloadThreadCount(),
@@ -76,11 +71,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setLanguage(AppLanguage language) async {
     state = state.copyWith(language: language);
     await ref.read(storageProvider).setLanguage(language.value);
-  }
-
-  Future<void> setCurrentSite(String id) async {
-    state = state.copyWith(currentSiteId: id);
-    await ref.read(storageProvider).setCurrentSiteId(id);
   }
 
   Future<void> setMultiThreadDownload(bool enabled) async {
@@ -100,15 +90,5 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 }
 
-/// 当前站点：优先用已选 id，否则回退到第一个站点。
-final currentSiteProvider = Provider<Site?>((ref) {
-  final sites = ref.watch(sitesProvider);
-  if (sites.isEmpty) return null;
-  final currentId = ref.watch(settingsProvider).currentSiteId;
-  if (currentId != null) {
-    for (final s in sites) {
-      if (s.id == currentId) return s;
-    }
-  }
-  return sites.first;
-});
+/// 当前站点：固定为唯一站点，不做切换。
+final currentSiteProvider = Provider<Site?>((ref) => fixedSite);

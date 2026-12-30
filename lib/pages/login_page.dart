@@ -6,16 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/i18n/app_localizations.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/cloudreve_api.dart';
-import '../core/navigation/app_page_route.dart';
+import '../core/network/fixed_site.dart';
 import '../providers/api_provider.dart';
 import '../providers/auth_provider.dart';
-import '../providers/settings_provider.dart';
 import '../providers/site_config_provider.dart';
+import '../widgets/common/cloudflare_turnstile_view.dart';
 import '../widgets/common/site_logo.dart';
 import '../widgets/popup/theme_popup.dart';
-import 'site_list_page.dart';
 
-/// 登录页。
+/// 登录页（固定站点，支持 Cloudflare Turnstile 验证码）。
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
 
@@ -33,12 +32,35 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   CaptchaResult? _captcha;
   bool _captchaLoading = false;
 
+  /// Cloudflare Turnstile 令牌是一次性的，登录失败或过期后需重新验证。
+  final _turnstileController = CloudflareTurnstileController();
+  String? _turnstileToken;
+
   @override
   void dispose() {
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _captchaCtrl.dispose();
     super.dispose();
+  }
+
+  /// 当前站点是否要求 Cloudflare Turnstile 人机验证。
+  bool _isTurnstile(bool needCaptcha) {
+    if (!needCaptcha) return false;
+    final loginConfig = ref.read(loginConfigProvider).valueOrNull;
+    final config = ref.read(siteConfigProvider).valueOrNull;
+    return fixedTurnstileSiteKey.isNotEmpty ||
+        (loginConfig?.isTurnstileCaptcha ?? false) ||
+        (config?.isTurnstileCaptcha ?? false);
+  }
+
+  /// 优先用登录配置里的 Site Key，回退到站点基础配置。
+  String _turnstileSiteKey() {
+    final loginConfig = ref.read(loginConfigProvider).valueOrNull;
+    final config = ref.read(siteConfigProvider).valueOrNull;
+    return loginConfig?.turnstileSiteId ??
+        config?.turnstileSiteId ??
+        fixedTurnstileSiteKey;
   }
 
   Future<void> _loadCaptcha() async {
@@ -63,20 +85,29 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  void _resetTurnstile() {
+    if (!mounted) return;
+    setState(() => _turnstileToken = null);
+    _turnstileController.reset();
+  }
+
   Future<void> _login() async {
     final l10n = AppLocalizations.of(context);
-    final site = ref.read(currentSiteProvider);
-    if (site == null) return;
+    final needCaptcha =
+        ref.read(loginConfigProvider).valueOrNull?.captchaEnabled ?? false;
+    final turnstile = _isTurnstile(needCaptcha);
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
     if (email.isEmpty || password.isEmpty) {
       _toast(l10n.t('请输入邮箱和密码'));
       return;
     }
-    final needCaptcha =
-        ref.read(loginConfigProvider).valueOrNull?.captchaEnabled ?? false;
-    if (needCaptcha && _captchaCtrl.text.trim().isEmpty) {
+    if (needCaptcha && !turnstile && _captchaCtrl.text.trim().isEmpty) {
       _toast(l10n.t('请输入验证码'));
+      return;
+    }
+    if (turnstile && (_turnstileToken?.isEmpty ?? true)) {
+      _toast(l10n.t('请先完成 Cloudflare 人机验证'));
       return;
     }
 
@@ -86,12 +117,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final result = await api.login(
         email: email,
         password: password,
-        captcha: needCaptcha ? _captchaCtrl.text.trim() : null,
-        ticket: needCaptcha ? _captcha?.ticket : null,
+        // Turnstile token 与图片验证码共用 captcha 字段，由服务端按类型校验。
+        captcha: turnstile
+            ? _turnstileToken
+            : (needCaptcha ? _captchaCtrl.text.trim() : null),
+        ticket: (!turnstile && needCaptcha) ? _captcha?.ticket : null,
       );
       await ref
           .read(authProvider.notifier)
-          .signIn(site, result.token, result.user);
+          .signIn(fixedSite, result.token, result.user);
     } on ApiException catch (e) {
       if (mounted) {
         if (e.isTwoFactor) {
@@ -99,12 +133,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         } else {
           _toast(e.message.isEmpty ? l10n.t('登录失败') : e.message);
         }
-        if (needCaptcha) _loadCaptcha();
-        _captchaCtrl.clear();
+        if (turnstile) {
+          _resetTurnstile();
+        } else if (needCaptcha) {
+          _loadCaptcha();
+          _captchaCtrl.clear();
+        }
       }
     } catch (e) {
       if (mounted) {
         _toast(l10n.t('登录失败：{error}', args: {'error': '$e'}));
+        if (turnstile) _resetTurnstile();
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -118,13 +157,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final site = ref.watch(currentSiteProvider);
     final config = ref.watch(siteConfigProvider).valueOrNull;
+    final loginConfig = ref.watch(loginConfigProvider).valueOrNull;
     final l10n = AppLocalizations.of(context);
-    final needCaptcha =
-        ref.watch(loginConfigProvider).valueOrNull?.captchaEnabled ?? false;
+    final needCaptcha = loginConfig?.captchaEnabled ?? false;
+    final turnstile = _isTurnstile(needCaptcha);
+    final siteKey = _turnstileSiteKey();
 
-    if (needCaptcha && _captcha == null && !_captchaLoading) {
+    if (needCaptcha && !turnstile && _captcha == null && !_captchaLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadCaptcha());
     }
 
@@ -132,7 +172,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(site?.name ?? l10n.t('登录')),
+        title: Text(config?.title ?? fixedSite.name),
         actions: const [
           ThemeModeMenu(),
           SizedBox(width: 4),
@@ -155,7 +195,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  config?.title ?? 'Cloudreve',
+                  config?.title ?? fixedSite.name,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
@@ -186,7 +226,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                   ),
                 ),
-                if (needCaptcha) ...[
+                if (needCaptcha && !turnstile) ...[
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -205,6 +245,47 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ],
                   ),
                 ],
+                if (turnstile) ...[
+                  const SizedBox(height: 16),
+                  if (siteKey.isEmpty)
+                    _buildTurnstileMissing(l10n)
+                  else
+                    CloudflareTurnstileView(
+                      siteKey: siteKey,
+                      baseUrl: fixedSiteUrl,
+                      theme: Theme.of(context).brightness == Brightness.dark
+                          ? 'dark'
+                          : 'light',
+                      chinaNetwork: fixedTurnstileChinaNetwork,
+                      controller: _turnstileController,
+                      onToken: (token) {
+                        if (mounted) setState(() => _turnstileToken = token);
+                      },
+                      onError: (_) {
+                        if (mounted) setState(() => _turnstileToken = null);
+                      },
+                      onExpired: () {
+                        if (mounted) setState(() => _turnstileToken = null);
+                      },
+                    ),
+                  if (_turnstileToken != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.check_circle_outline,
+                              size: 14, color: scheme.primary),
+                          const SizedBox(width: 6),
+                          Text(
+                            l10n.t('Cloudflare 验证已通过'),
+                            style: TextStyle(
+                                fontSize: 12, color: scheme.primary),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: _submitting ? null : _login,
@@ -220,17 +301,40 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       : Text(l10n.t('登录')),
                 ),
                 const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    appPageRoute(builder: (_) => const SiteListPage()),
-                  ),
-                  child: Text(l10n.t('切换 / 管理站点')),
+                Text(
+                  fixedSiteUrl,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 12, color: scheme.onSurfaceVariant),
                 ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// 站点配置里没有下发 Turnstile Site Key 时给出重试入口。
+  Widget _buildTurnstileMissing(AppLocalizations l10n) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          l10n.t('未获取到 Cloudflare 验证码配置'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: colors.error),
+        ),
+        TextButton.icon(
+          onPressed: () {
+            ref.refresh(siteConfigProvider);
+            ref.refresh(loginConfigProvider);
+          },
+          icon: const Icon(Icons.refresh, size: 16),
+          label: Text(l10n.t('重新获取')),
+        ),
+      ],
     );
   }
 

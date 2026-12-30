@@ -164,6 +164,15 @@ class AppLocalizations {
     '验证码': 'Captcha',
     '点击刷新': 'Tap to refresh',
     '切换 / 管理站点': 'Switch / manage sites',
+    '请先完成 Cloudflare 人机验证': 'Complete the Cloudflare challenge first',
+    'Cloudflare 验证已通过': 'Cloudflare challenge passed',
+    'Cloudflare 验证加载失败，点击重试':
+        'Failed to load Cloudflare challenge, tap to retry',
+    '未获取到 Cloudflare 验证码配置':
+        'Cloudflare challenge configuration is unavailable',
+    '重新获取': 'Retry',
+    '请求被 Cloudflare 拦截，请先完成人机验证或联系站点管理员':
+        'Blocked by Cloudflare, complete the challenge or contact the site admin',
     '请输入邮箱和密码': 'Enter email and password',
     '请输入验证码': 'Enter the captcha',
     '验证码加载失败：{error}': 'Failed to load captcha: {error}',

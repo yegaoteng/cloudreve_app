@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/download_task.dart';
 import '../../models/share_history.dart';
-import '../../models/site.dart';
 import '../../models/upload_task.dart';
 import '../../models/user.dart';
 
@@ -14,8 +13,6 @@ class AppStorage {
   final SharedPreferences _prefs;
   final FlutterSecureStorage _secure;
 
-  static const _kSites = 'sites';
-  static const _kCurrentSiteId = 'current_site_id';
   static const _kThemeMode = 'theme_mode';
   static const _kLanguage = 'language';
   static const _kMultiThreadDownload = 'multi_thread_download';
@@ -45,27 +42,6 @@ class AppStorage {
 
   Future<void> setLanguage(String language) =>
       _prefs.setString(_kLanguage, language);
-
-  // ---------- 站点列表 ----------
-  List<Site> getSites() {
-    final raw = _prefs.getString(_kSites);
-    if (raw == null || raw.isEmpty) return const [];
-    try {
-      return Site.decodeList(raw);
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<void> saveSites(List<Site> sites) =>
-      _prefs.setString(_kSites, Site.encodeList(sites));
-
-  // ---------- 当前站点 ----------
-  String? getCurrentSiteId() => _prefs.getString(_kCurrentSiteId);
-
-  Future<void> setCurrentSiteId(String? id) => id == null
-      ? _prefs.remove(_kCurrentSiteId)
-      : _prefs.setString(_kCurrentSiteId, id);
 
   // ---------- 下载设置 ----------
   bool getMultiThreadDownload() =>

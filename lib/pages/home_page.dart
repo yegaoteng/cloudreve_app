@@ -7,6 +7,7 @@ import '../core/i18n/app_localizations.dart';
 import '../core/navigation/app_page_route.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/cloudreve_api.dart';
+import '../core/network/fixed_site.dart';
 import '../core/theme/app_colors.dart';
 import '../models/file_item.dart';
 import '../models/site.dart';
@@ -16,7 +17,6 @@ import '../providers/directory_provider.dart';
 import '../providers/download_provider.dart';
 import '../providers/file_browser_provider.dart';
 import '../providers/settings_provider.dart';
-import '../providers/sites_provider.dart';
 import '../providers/upload_provider.dart';
 import '../widgets/common/app_bar_icon_button.dart';
 import '../widgets/common/error_view.dart';
@@ -554,18 +554,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     final text = query.trim();
     if (text.isEmpty) return;
 
-    final current = ref.read(currentSiteProvider);
-    final sites = ref.read(sitesProvider);
-    final ordered = <Site>[
-      if (current != null) current,
-      ...sites.where((s) => s.id != current?.id),
-    ];
-    for (final site in ordered) {
-      final parsed = parseShareLinkFromText(text, site.baseUrl);
-      if (parsed != null) {
-        _openParsedShare(site, parsed);
-        return;
-      }
+    final parsed = parseShareLinkFromText(text, fixedSite.baseUrl);
+    if (parsed != null) {
+      _openParsedShare(fixedSite, parsed);
+      return;
     }
 
     _browseCtrl.clearSelection();

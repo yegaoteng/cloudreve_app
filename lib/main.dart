@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/app_events.dart';
 import 'core/i18n/app_localizations.dart';
 import 'core/log/app_log.dart';
+import 'core/network/fixed_site.dart';
 import 'core/network/tls_override.dart';
 import 'core/storage/app_storage.dart';
 import 'core/theme/app_theme.dart';
@@ -52,7 +53,7 @@ class CloudreveApp extends ConsumerWidget {
     return MaterialApp(
       // 语言切换时整体重建一次，保证所有页面立即换成新语言。
       key: ValueKey('app-${locale.languageCode}'),
-      title: config?.title ?? 'Cloudreve',
+      title: config?.title ?? fixedSite.name,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(config),
       darkTheme: AppTheme.dark(config),

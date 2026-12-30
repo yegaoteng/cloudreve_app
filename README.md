@@ -1,6 +1,6 @@
-# Cloudreve App
+# Cloudreve App（新帆 · 云盘 定制版）
 
-Cloudreve v4 的第三方 Android 客户端，界面与交互对齐 Web 端，可连接任意自建 Cloudreve v4 站点。
+Cloudreve v4 的第三方客户端，界面与交互对齐 Web 端。本分支为单站点定制版：只连接 `https://pan.ffurry.cc.cd`，已移除添加 / 编辑 / 切换站点相关页面，并在登录页加入 Cloudflare Turnstile（Cloudflare 验证码）支持。
 
 [下载最新版本](https://github.com/TimeRunis/cloudreve_app/releases/latest)（Android 6.0+）
 
@@ -11,8 +11,9 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 
 ### 站点与账号
 
+- 固定连接 `https://pan.ffurry.cc.cd`，无需配置站点
 - 邮箱密码登录，自动识别并完成登录验证码
-- 多站点添加、编辑、删除与切换，可跳过 TLS 证书校验（自签名证书）
+- 支持 Cloudflare Turnstile 人机验证（站点开启时自动显示 widget，令牌随登录请求提交）
 - 自动同步站点 logo、主题色和用户头像
 
 ### 文件管理
@@ -54,3 +55,10 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 - 简体中文与 English，可跟随系统
 - 检查更新：从 GitHub Releases 获取版本，检查频率可调，新版本 APK 直接加入下载队列并安装
 - 返回键逐级返回目录，根目录连按两次退出
+
+## 定制说明
+
+- 站点地址与名称：`lib/core/network/fixed_site.dart` 的 `fixedSiteUrl` / `fixedSite`，改这里即可换站点。
+- Cloudflare 验证码：站点后台把登录验证码设为 Cloudflare Turnstile 后，App 从 `/api/v4/site/config/basic` 读取 `captcha_type` 与 `turnstile_site_id` 自动渲染 widget，验证得到的 token 作为 `captcha` 字段提交给 `/session/token`。若配置接口无法下发 Site Key，可在 `fixed_site.dart` 里手动填写 `fixedTurnstileSiteKey`；国内网络 widget 把 `fixedTurnstileChinaNetwork` 改为 `true`。
+- 依赖变动：新增 `webview_flutter: 4.8.0`（Flutter 3.24 / Dart 3.5 可用），首次构建前先执行 `flutter pub get` 重新生成 `pubspec.lock`。
+- 若站点另外开启了 Cloudflare 全站 Managed Challenge / Zero Trust 访问策略，还需要在策略中放行客户端请求并同步 `cf_clearance` cookie，本定制未包含该部分。

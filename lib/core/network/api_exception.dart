@@ -25,6 +25,14 @@ ApiException toApiException(Object e) {
   if (e is ApiException) return e;
   if (e is DioException) {
     final data = e.response?.data;
+    // 站点被 Cloudflare 策略 / 人机验证拦截时给出可操作的提示。
+    if (_isCloudflareBlock(e.response)) {
+      return ApiException(
+        403,
+        tr('请求被 Cloudflare 拦截，请先完成人机验证或联系站点管理员'),
+        statusCode: 403,
+      );
+    }
     if (data is Map && data['code'] != null) {
       final code = data['code'];
       return ApiException(
@@ -47,6 +55,15 @@ ApiException toApiException(Object e) {
     );
   }
   return ApiException(-1, e.toString());
+}
+
+bool _isCloudflareBlock(Response<dynamic>? response) {
+  if (response?.statusCode != 403) return false;
+  final raw = response?.data?.toString() ?? '';
+  return raw.contains('policy_default_denied') ||
+      raw.contains('Request denied') ||
+      raw.contains('cf-ray') ||
+      raw.toLowerCase().contains('cloudflare');
 }
 
 String _friendlyMessage(DioException e) {
