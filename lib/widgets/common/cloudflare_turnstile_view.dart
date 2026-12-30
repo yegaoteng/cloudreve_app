@@ -83,7 +83,7 @@ class _CloudflareTurnstileViewState extends State<CloudflareTurnstileView> {
             if (mounted) setState(() => _loading = false);
           },
           onWebResourceError: (error) {
-            if (!error.isForMainFrame) return;
+            if (error.isForMainFrame != true) return;
             _fail('${error.errorCode} ${error.description}');
           },
         ),
