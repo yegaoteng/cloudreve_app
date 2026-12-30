@@ -18,8 +18,8 @@ import '../log/app_log.dart';
 class UpdateService {
   UpdateService({required this.dio, this.repo = defaultRepo});
 
-  /// 发布仓库（owner/name）。
-  static const String defaultRepo = 'TimeRunis/cloudreve_app';
+  /// 发布仓库（owner/name）。定制版的 Release 发布在自己的仓库里。
+  static const String defaultRepo = 'yegaoteng/cloudreve_app';
 
   static const String _userAgent = 'Cloudreve-App';
 

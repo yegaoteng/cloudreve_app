@@ -1,0 +1,196 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '构建完成后发布 / 更新 Release'
+        type: boolean
+        default: true
+      release_tag:
+        description: 'Release tag（留空则使用 v{pubspec 版本}）'
+        type: string
+        default: ''
+  push:
+    branches: [v4]
+    paths:
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'android/**'
+      - '.github/workflows/build-android-apk.yml'
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      FLUTTER_VERSION: '3.24.5'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Show tool versions
+        run: |
+          flutter --version
+          java -version
+
+      # 仓库里 gradle-wrapper 指向腾讯云镜像（方便国内本地开发），
+      # GitHub Runner 在境外，改用官方源下载 Gradle 发行包。
+      - name: Use official Gradle distribution
+        run: |
+          sed -i 's#mirrors.cloud.tencent.com/gradle/#services.gradle.org/distributions/#' \
+            android/gradle/wrapper/gradle-wrapper.properties
+          grep distributionUrl android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Accept Android licenses
+        run: yes | flutter doctor --android-licenses || true
+
+      # 可选正式签名：在仓库 Secrets 里配置下面四项即可，未配置时
+      # build.gradle 会自动回退到 debug 签名（保证任何环境都能构建）。
+      - name: Configure release signing (optional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "No signing secrets configured, using debug signing."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/ci-release.jks
+          cat > android/key.properties <<EOF
+          storeFile=ci-release.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
+          EOF
+          echo "Release signing configured."
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: |
+          set -euo pipefail
+          VERSION="$(awk '/^version:/{print $2}' pubspec.yaml | cut -d+ -f1)"
+          BUILD_NUMBER="$(awk '/^version:/{print $2}' pubspec.yaml | cut -d+ -f2)"
+          if [ -z "$BUILD_NUMBER" ]; then BUILD_NUMBER=1; fi
+
+          flutter build apk --release \
+            --build-name="$VERSION" \
+            --build-number="$BUILD_NUMBER" \
+            --dart-define=APP_VERSION="$VERSION"
+
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Package APK
+        id: package
+        run: |
+          set -euo pipefail
+          OUT="build/app/outputs/flutter-apk"
+          APK="$OUT/cloudreve-${VERSION}.apk"
+          cp "$OUT/app-release.apk" "$APK"
+          sha256sum "$APK" | awk '{print $1}' > "$APK.sha256"
+
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$(cat "$APK.sha256")" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Android APK"
+            echo ""
+            echo "- Version: \`$VERSION\` (build $BUILD_NUMBER)"
+            echo "- File: \`$(basename "$APK")\`"
+            echo "- SHA256: \`$(cat "$APK.sha256")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-apk
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/flutter-apk/*.sha256
+          if-no-files-found: error
+
+      # push 到 v4 或手动触发时，自动创建 Release 并上传 APK；
+      # 同名 tag 已存在时改为覆盖上传资产，保证重复推送幂等。
+      - name: Publish GitHub Release
+        if: >
+          github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' &&
+           github.event.inputs.publish_release != 'false')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.release_tag }}"
+          if [ -z "$TAG" ]; then TAG="v${VERSION}"; fi
+          APK="${{ steps.package.outputs.apk }}"
+
+          cat > release_notes.md <<EOF
+          ## 新帆 · 云盘 $VERSION
+
+          固定站点 \`https://pan.ffurry.cc.cd\`，登录页支持 Cloudflare Turnstile 验证码。
+
+          - 构建号：\`$BUILD_NUMBER\`
+          - 安装包：\`$(basename "$APK")\`
+          - SHA256：\`${{ steps.package.outputs.sha }}\`
+          - 签名：仓库未配置 Android 签名密钥时为 debug 签名，覆盖安装前请先卸载旧版本。
+          EOF
+
+          PRERELEASE=""
+          case "$VERSION" in *-*) PRERELEASE="--prerelease";; esac
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists, updating assets."
+            gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
+            gh release edit "$TAG" --notes-file release_notes.md
+          else
+            gh release create "$TAG" "$APK" "$APK.sha256" \
+              --target "$GITHUB_SHA" \
+              --title "Cloudreve App $VERSION" \
+              --notes-file release_notes.md \
+              $PRERELEASE
+          fi
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      # 手工在 GitHub 上发布 Release 时，把 APK 追加到该 Release
+      # （与 build-ios-ipa.yml 的行为保持一致）。
+      - name: Attach APK to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="${{ steps.package.outputs.apk }}"
+          gh release upload "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --clobber

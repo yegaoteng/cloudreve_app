@@ -62,3 +62,13 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 - Cloudflare 验证码：站点后台把登录验证码设为 Cloudflare Turnstile 后，App 从 `/api/v4/site/config/basic` 读取 `captcha_type` 与 `turnstile_site_id` 自动渲染 widget，验证得到的 token 作为 `captcha` 字段提交给 `/session/token`。若配置接口无法下发 Site Key，可在 `fixed_site.dart` 里手动填写 `fixedTurnstileSiteKey`；国内网络 widget 把 `fixedTurnstileChinaNetwork` 改为 `true`。
 - 依赖变动：新增 `webview_flutter: 4.8.0`（Flutter 3.24 / Dart 3.5 可用），首次构建前先执行 `flutter pub get` 重新生成 `pubspec.lock`。
 - 若站点另外开启了 Cloudflare 全站 Managed Challenge / Zero Trust 访问策略，还需要在策略中放行客户端请求并同步 `cf_clearance` cookie，本定制未包含该部分。
+
+## 构建与发布
+
+`.github/workflows/build-android-apk.yml` 负责 Android 构建与发布：
+
+- 推送到 `v4`（改动 `lib/`、`pubspec.yaml`、`android/` 或该 workflow 本身）、手动 `workflow_dispatch`、或发布 Release 时触发。
+- 用 Flutter 3.24.5 + JDK 17 执行 `flutter pub get` / `flutter build apk --release`，产物按 `cloudreve-<版本>.apk` 命名并附 `.sha256`，同时上传为 Actions artifact。
+- push / 手动运行时自动创建或更新 `v<版本>` Release 并上传 APK；手工发布 Release 时则把 APK 追加到该 Release。
+- 正式签名可选：在仓库 Secrets 配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，未配置时回退 debug 签名。
+- 应用内「检查更新」已指向 `yegaoteng/cloudreve_app` 的 Releases。
