@@ -23,6 +23,7 @@ enum FileContextAction {
   rename,
   copy,
   getSourceLink,
+  copyDirectLink,
   // part3 级联菜单
   tags,
   organize,
@@ -96,6 +97,7 @@ List<List<_Entry>> _groups(FileItem file, bool hasSelection) {
       const _Entry(FileContextAction.rename, '重命名', Icons.drive_file_rename_outline),
       const _Entry(FileContextAction.copy, '复制', Icons.copy_all_outlined),
       const _Entry(FileContextAction.getSourceLink, '获取源链接', Icons.link_outlined),
+      const _Entry(FileContextAction.copyDirectLink, '复制直链', Icons.content_copy_outlined),
     ],
     [
       const _Entry(FileContextAction.tags, '标签', Icons.label_outline),
@@ -154,6 +156,7 @@ const Map<FileContextAction, String> _actionLabels = {
   FileContextAction.rename: '重命名',
   FileContextAction.copy: '复制',
   FileContextAction.getSourceLink: '获取源链接',
+  FileContextAction.copyDirectLink: '复制直链',
   FileContextAction.tags: '标签',
   FileContextAction.organize: '整理',
   FileContextAction.moreActions: '更多操作',

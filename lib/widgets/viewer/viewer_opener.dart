@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -198,8 +200,9 @@ Future<void> openWithViewers(
         .toList();
     if (!playlist.any((f) => f.path == file.path)) playlist.add(file);
     final index = playlist.indexWhere((f) => f.path == file.path);
-    await ref.read(musicProvider.notifier).play(playlist, index < 0 ? 0 : index);
-    if (context.mounted) await showMusicPlayerPanel(context);
+    // 先弹出控制台（幂等），按钮显示转圈；加载好之后才开始播放。
+    unawaited(showMusicPlayerPanel(context));
+    unawaited(ref.read(musicProvider.notifier).play(playlist, index < 0 ? 0 : index));
     return;
   }
 

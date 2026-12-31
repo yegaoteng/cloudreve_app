@@ -94,14 +94,15 @@ class _RootPageState extends ConsumerState<RootPage>
     if (text.isEmpty) return;
     if (text == _lastHandledShareUrl) return;
 
-    final parsed = parseShareLinkFromText(text, fixedSite.baseUrl);
+    final site = ref.read(currentSiteProvider) ?? fixedSite;
+    final parsed = parseShareLinkFromText(text, site.baseUrl);
     if (parsed == null) return;
     _lastHandledShareUrl = text;
     if (!mounted) return;
 
     // 尽量获取分享链接用户名；失败时回退显示站点名。
     var ownerLabel = fixedSite.name;
-    final shareApi = CloudreveApi(dio: createDio(), site: fixedSite);
+    final shareApi = CloudreveApi(dio: createDio(), site: site);
     try {
       final info = await shareApi.getShareInfo(
         parsed.shareId,
@@ -144,7 +145,7 @@ class _RootPageState extends ConsumerState<RootPage>
     Navigator.of(context).push(
       appPageRoute(
         builder: (_) => ShareViewerPage(
-          site: fixedSite,
+          site: site,
           shareId: parsed.shareId,
           password: parsed.password,
         ),

@@ -23,6 +23,12 @@ class MusicState {
   final String? error;
   final bool loading;
 
+  /// 当前曲目已自动重试的次数。
+  final int retryCount;
+
+  /// 最多自动重试次数（连接失败时）。
+  static const int maxRetries = 3;
+
   const MusicState({
     this.playlist = const [],
     this.index = -1,
@@ -34,10 +40,14 @@ class MusicState {
     this.loopMode = MusicLoopMode.listRepeat,
     this.error,
     this.loading = false,
+    this.retryCount = 0,
   });
 
   FileItem? get current =>
       index >= 0 && index < playlist.length ? playlist[index] : null;
+
+  /// 是否存在播放会话（播放中或暂停中，控制台图标据此显示）。
+  bool get hasSession => playlist.isNotEmpty && index >= 0;
 
   MusicState copyWith({
     List<FileItem>? playlist,
@@ -50,6 +60,7 @@ class MusicState {
     MusicLoopMode? loopMode,
     String? error,
     bool? loading,
+    int? retryCount,
     bool clearError = false,
   }) =>
       MusicState(
@@ -63,6 +74,7 @@ class MusicState {
         loopMode: loopMode ?? this.loopMode,
         error: clearError ? null : (error ?? this.error),
         loading: loading ?? this.loading,
+        retryCount: retryCount ?? this.retryCount,
       );
 }
 
@@ -72,6 +84,9 @@ class MusicController extends Notifier<MusicState> {
   final List<StreamSubscription<dynamic>> _subs = [];
   final List<int> _history = [];
   CloudreveApi? _apiOverride;
+
+  /// 每次换曲递增，用来丢弃过期的重试链。
+  int _generation = 0;
 
   @override
   MusicState build() {
@@ -87,9 +102,16 @@ class MusicController extends Notifier<MusicState> {
         .listen((d) => state = state.copyWith(duration: d ?? Duration.zero)));
     _subs.add(_player.playingStream
         .listen((p) => state = state.copyWith(playing: p)));
-    _player.processingStateStream.listen((s) {
+    _subs.add(_player.processingStateStream.listen((s) {
       if (s == ProcessingState.completed) _onEnded();
-    });
+    }));
+    // 播放中音源失效：processingState 回到 idle 时自动重连当前曲目。
+    _subs.add(_player.processingStateStream.listen((s) {
+      if (s == ProcessingState.idle && !state.loading && state.hasSession &&
+          state.index >= 0) {
+        _attemptPlay(state.index, 0, _generation);
+      }
+    }));
     return const MusicState();
   }
 
@@ -97,35 +119,78 @@ class MusicController extends Notifier<MusicState> {
 
   set api(CloudreveApi value) => _apiOverride = value;
 
-  /// 官方 MusicPlayer：打开时自动播放并弹出控制台。
-  Future<void> play(List<FileItem> files, int startIndex) async {
+  /// 开始一段播放会话：先把控制台置于"加载中"，再取直链并播放。
+  /// 调用方会先弹出控制台，因此这里不触碰界面。
+  Future<void> play(List<FileItem> files, int startIndex) {
     _history.clear();
-    state = state.copyWith(playlist: files, clearError: true);
-    await _player.setVolume(state.volume);
-    await _player.setSpeed(state.speed);
-    await _playIndex(startIndex);
+    _generation++;
+    state = state.copyWith(
+      playlist: files,
+      index: startIndex.clamp(0, max(0, files.length - 1)),
+      playing: false,
+      loading: true,
+      retryCount: 0,
+      clearError: true,
+    );
+    _player.setVolume(state.volume);
+    _player.setSpeed(state.speed);
+    return _attemptPlay(state.index, 0, _generation);
   }
 
-  Future<void> _playIndex(int index) async {
+  /// 取直链 → 加载 → 播放；失败自动重试，最多 [MusicState.maxRetries] 次。
+  Future<void> _attemptPlay(int index, int attempt, int generation) async {
     final files = state.playlist;
     if (index < 0 || index >= files.length) return;
-    state = state.copyWith(index: index, loading: true, clearError: true);
+    if (generation != _generation) return;
+    state = state.copyWith(
+      index: index,
+      loading: true,
+      retryCount: attempt,
+      error: attempt == 0 ? null : '连接失败，正在重试（$attempt/${MusicState.maxRetries}）',
+      clearError: attempt == 0,
+    );
     try {
       final url = await _api.getFileEntityUrl(files[index].path);
+      if (generation != _generation) return;
       await _player.setUrl(url);
       await _player.setVolume(state.volume);
       await _player.setSpeed(state.speed);
       await _player.seek(Duration.zero);
+      if (generation != _generation) return;
       await _player.play();
-      state = state.copyWith(loading: false);
+      if (generation != _generation) return;
+      state = state.copyWith(loading: false, retryCount: 0, clearError: true);
     } catch (e) {
-      state = state.copyWith(loading: false, error: '$e');
+      if (generation != _generation) return;
+      if (attempt + 1 < MusicState.maxRetries) {
+        state = state.copyWith(
+          loading: true,
+          retryCount: attempt + 1,
+          error: '连接失败，正在重试（${attempt + 1}/${MusicState.maxRetries}）',
+        );
+        await Future.delayed(Duration(milliseconds: 800 * (attempt + 1)));
+        if (generation == _generation) {
+          await _attemptPlay(index, attempt + 1, generation);
+        }
+      } else {
+        state = state.copyWith(
+          loading: false,
+          playing: false,
+          error: '连接失败，已重试 ${MusicState.maxRetries} 次',
+        );
+      }
     }
   }
 
+  /// 控制台上的手动重试。
+  Future<void> retry() => _attemptPlay(state.index, 0, _generation);
+
   void toggle() {
+    if (state.loading) return;
     if (state.playing) {
       _player.pause();
+    } else if (state.error != null) {
+      retry();
     } else {
       _player.play();
     }
@@ -153,6 +218,12 @@ class MusicController extends Notifier<MusicState> {
         }
         break;
     }
+  }
+
+  Future<void> _playIndex(int index) {
+    _generation++;
+    state = state.copyWith(playing: false, loading: true, clearError: true);
+    return _attemptPlay(index, 0, _generation);
   }
 
   /// 手动切歌：单曲循环时手动操作仍按列表顺序走。
@@ -194,6 +265,7 @@ class MusicController extends Notifier<MusicState> {
   void playAt(int index) => _playIndex(index);
 
   Future<void> stop() async {
+    _generation++;
     await _player.stop();
     state = const MusicState();
   }

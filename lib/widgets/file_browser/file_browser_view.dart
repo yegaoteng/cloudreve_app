@@ -87,14 +87,19 @@ class FileBrowserView extends StatelessWidget {
     // 已有选中项即为多选状态：此时单击任意项都是切换选择，而不是打开。
     final selecting = selectedPaths.isNotEmpty;
 
+    Widget content;
     if (viewMode == 'list') {
-      return ListView.separated(
+      content = KeyedSubtree(
+        key: const ValueKey('browse-list'),
+        child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: files.length,
         separatorBuilder: (_, __) => const Divider(height: 1),
         itemBuilder: (context, i) {
           final file = files[i];
-          return FileListTile(
+          return _StaggeredItem(
+            index: i,
+            child: FileListTile(
             file: file,
             isSelected: selectedPaths.contains(file.path),
             selectionMode: selecting,
@@ -105,15 +110,18 @@ class FileBrowserView extends StatelessWidget {
             api: api,
             onLongPress:
                 onLongPress == null ? null : () => onLongPress!(file),
+          ),
           );
         },
+      ),
       );
-    }
-
-    final folders = files.where((f) => f.isFolder).toList();
+    } else {
+      final folders = files.where((f) => f.isFolder).toList();
     final fileItems = files.where((f) => !f.isFolder).toList();
-    return LayoutBuilder(
-      builder: (context, constraints) {
+      content = KeyedSubtree(
+        key: const ValueKey('browse-grid'),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
         // 宽屏一行 3 张、超宽屏 4 张；手机竖屏保持原来的 2 张。
         final columns = _columnsFor(constraints.maxWidth);
         const gap = 12.0;
@@ -145,7 +153,9 @@ class FileBrowserView extends StatelessWidget {
                 itemCount: folders.length,
                 itemBuilder: (context, i) {
                   final folder = folders[i];
-                  return FolderCard(
+                  return _StaggeredItem(
+                    index: i,
+                    child: FolderCard(
                     folder: folder,
                     isSelected: selectedPaths.contains(folder.path),
                     selectionMode: selecting,
@@ -154,6 +164,7 @@ class FileBrowserView extends StatelessWidget {
                     onLongPress: onLongPress == null
                         ? null
                         : () => onLongPress!(folder),
+                  ),
                   );
                 },
               ),
@@ -174,13 +185,37 @@ class FileBrowserView extends StatelessWidget {
                 itemCount: fileItems.length,
                 itemBuilder: (context, i) {
                   final file = fileItems[i];
-                  return _buildFileCard(file, selecting: selecting);
+                  return _StaggeredItem(
+                    index: i,
+                    child: _buildFileCard(file, selecting: selecting),
+                  );
                 },
               ),
             ],
-          ],
-        );
-      },
+            ],
+          );
+          },
+        ),
+      );
+    }
+
+    // 网格 / 列表切换：缩放 + 淡入淡出 + 自动排列。
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 340),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => ScaleTransition(
+        scale: Tween<double>(begin: 0.92, end: 1.0).animate(animation),
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        fit: StackFit.expand,
+        children: [
+          ...previousChildren,
+          if (currentChild != null) currentChild,
+        ],
+      ),
+      child: content,
     );
   }
 
@@ -204,6 +239,50 @@ class FileBrowserView extends StatelessWidget {
       },
       api: api,
       heroTag: fileHeroTag(file, scope: heroScope),
+    );
+  }
+}
+
+
+/// 单个条目进入时的错峰缩放淡入（切换视图时形成自动排列效果）。
+class _StaggeredItem extends StatefulWidget {
+  final int index;
+  final Widget child;
+
+  const _StaggeredItem({required this.index, required this.child});
+
+  @override
+  State<_StaggeredItem> createState() => _StaggeredItemState();
+}
+
+class _StaggeredItemState extends State<_StaggeredItem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(Duration(milliseconds: (widget.index % 12) * 28), () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: Tween<double>(begin: 0.82, end: 1.0).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+      ),
+      child: FadeTransition(opacity: _controller, child: widget.child),
     );
   }
 }

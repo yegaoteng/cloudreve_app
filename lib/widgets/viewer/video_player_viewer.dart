@@ -11,6 +11,7 @@ import '../../core/network/cloudreve_api.dart';
 import '../../models/file_item.dart';
 import '../../providers/api_provider.dart';
 import '../../core/i18n/app_localizations.dart';
+import '../common/percent_progress.dart';
 
 /// 视频播放器页面。
 ///
@@ -63,6 +64,8 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
 
   bool _loading = true;
   String? _errorMessage;
+  double _loadPercent = 0;
+  Timer? _loadTimer;
 
   bool _fullscreen = false;
   bool _controlsVisible = true;
@@ -121,6 +124,7 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
   void dispose() {
     _hideTimer?.cancel();
     _hudTimer?.cancel();
+    _loadTimer?.cancel();
     _controller?.removeListener(_onControllerUpdate);
     _controller?.dispose();
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
@@ -137,7 +141,9 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
     setState(() {
       _loading = true;
       _errorMessage = null;
+      _loadPercent = 0;
     });
+    _startLoadProgress();
 
     try {
       late final VideoPlayerController controller;
@@ -167,20 +173,38 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
       controller.addListener(_onControllerUpdate);
       await controller.setVolume(_volume);
       await controller.setPlaybackSpeed(_playbackSpeed);
+      _stopLoadProgress();
       setState(() {
         _controller = controller;
         _loading = false;
+        _loadPercent = 1;
       });
       controller.play();
       _showControls();
     } catch (e) {
       print('[VideoPlayerViewer] 加载失败: ${widget.displayName} -> $e');
       if (!mounted) return;
+      _stopLoadProgress();
       setState(() {
         _loading = false;
         _errorMessage = e.toString();
       });
     }
+  }
+
+  /// 初始化阶段没有真实字节进度：平滑推进到 90%，完成后置 100%。
+  void _startLoadProgress() {
+    _loadTimer?.cancel();
+    _loadTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (!mounted || !_loading) return;
+      final next = (_loadPercent + 0.025).clamp(0.0, 0.9);
+      if (next != _loadPercent) setState(() => _loadPercent = next);
+    });
+  }
+
+  void _stopLoadProgress() {
+    _loadTimer?.cancel();
+    _loadTimer = null;
   }
 
   /// 本地视频无法由内置播放器解码时，回退到系统播放器。
@@ -699,7 +723,7 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
           _buildVideoLayer(),
           _buildGestureLayer(),
           if (_loading)
-            const Center(child: CircularProgressIndicator(color: Colors.white)),
+            PercentProgress(progress: _loadPercent),
           if (!_loading && _hasPlaybackError) _buildErrorView(),
           _buildGestureHud(),
           _buildCenterPlayButton(),

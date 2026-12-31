@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/i18n/app_localizations.dart';
+import '../core/i18n/admin_zh.dart';
 import '../core/network/api_exception.dart';
 import '../core/theme/app_colors.dart';
 import '../providers/api_provider.dart';
@@ -292,7 +293,7 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
       return SwitchListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
-        title: Text(key, style: const TextStyle(fontSize: 12)),
+        title: Text(adminKeyLabel(key), style: const TextStyle(fontSize: 12)),
         value: value,
         onChanged: (v) => setState(() => _values[key] = v),
       );
@@ -306,13 +307,16 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
           value: value.isEmpty ? null : value,
           isDense: true,
           decoration: InputDecoration(
-            labelText: key,
+            labelText: adminKeyLabel(key),
             isDense: true,
             border: const OutlineInputBorder(),
           ),
           items: [
             for (final o in all)
-              DropdownMenuItem(value: o, child: Text(o, style: const TextStyle(fontSize: 12))),
+              DropdownMenuItem(
+                value: o,
+                child: Text(adminOptionLabel(o), style: const TextStyle(fontSize: 12)),
+              ),
           ],
           onChanged: (v) => setState(() => _values[key] = v ?? ''),
         ),
@@ -325,7 +329,7 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
         controller: _controllers[key],
         maxLines: complex ? 4 : 1,
         decoration: InputDecoration(
-          labelText: key,
+          labelText: adminKeyLabel(key),
           isDense: true,
           border: const OutlineInputBorder(),
           suffixText: complex ? 'JSON' : null,

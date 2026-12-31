@@ -22,12 +22,16 @@ class AppSettings {
   /// 自动检查更新的频率（默认每次启动）。
   final UpdateCheckInterval updateCheckInterval;
 
+  /// 连接源：origin（原版源）/ tencent（腾讯 CDN 源）。
+  final String siteSource;
+
   const AppSettings({
     this.themeMode = 'system',
     this.language = AppLanguage.system,
     this.multiThreadDownload = false,
     this.downloadThreadCount = 4,
     this.updateCheckInterval = UpdateCheckInterval.launch,
+    this.siteSource = 'origin',
   });
 
   AppSettings copyWith({
@@ -36,6 +40,7 @@ class AppSettings {
     bool? multiThreadDownload,
     int? downloadThreadCount,
     UpdateCheckInterval? updateCheckInterval,
+    String? siteSource,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -43,6 +48,7 @@ class AppSettings {
         multiThreadDownload: multiThreadDownload ?? this.multiThreadDownload,
         downloadThreadCount: downloadThreadCount ?? this.downloadThreadCount,
         updateCheckInterval: updateCheckInterval ?? this.updateCheckInterval,
+        siteSource: siteSource ?? this.siteSource,
       );
 }
 
@@ -60,6 +66,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       downloadThreadCount: storage.getDownloadThreadCount(),
       updateCheckInterval:
           UpdateCheckInterval.fromValue(storage.getUpdateCheckInterval()),
+      siteSource: storage.getSiteSource(),
     );
   }
 
@@ -84,11 +91,23 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await ref.read(storageProvider).setDownloadThreadCount(clamped);
   }
 
+  Future<void> setSiteSource(String source) async {
+    state = state.copyWith(siteSource: source);
+    await ref.read(storageProvider).setSiteSource(source);
+  }
+
   Future<void> setUpdateCheckInterval(UpdateCheckInterval interval) async {
     state = state.copyWith(updateCheckInterval: interval);
     await ref.read(storageProvider).setUpdateCheckInterval(interval.value);
   }
 }
 
-/// 当前站点：固定为唯一站点，不做切换。
-final currentSiteProvider = Provider<Site?>((ref) => fixedSite);
+/// 当前站点：站点固定，但入口地址随「切换源」设置变化。
+final currentSiteProvider = Provider<Site?>((ref) {
+  final source = ref.watch(settingsProvider).siteSource;
+  return siteForSource(source);
+});
+
+/// 当前生效的站点地址（供不依赖 Site 对象的组件使用）。
+final activeSiteUrlProvider = Provider<String>((ref) =>
+    ref.watch(currentSiteProvider)?.baseUrl ?? originalSiteUrl);

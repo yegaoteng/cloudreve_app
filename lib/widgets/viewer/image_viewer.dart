@@ -15,6 +15,7 @@ import '../../providers/api_provider.dart';
 import '../file/file_thumbnail.dart';
 import '../sheet/file_info_sheet.dart';
 import '../../core/i18n/app_localizations.dart';
+import '../common/percent_progress.dart';
 
 /// 全屏图片浏览组件：纯黑背景，居中显示，左右滑动切换，
 /// 左上角索引，右上角 X / 详情 / 下载，底部一条可横向滚动的缩略图长条。
@@ -691,17 +692,11 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
     }
     final task = _task;
     if (task == null) {
-      return const Center(
-          child: CircularProgressIndicator(color: Colors.white));
+      return const PercentProgress(progress: null);
     }
-    return Center(
-      child: ValueListenableBuilder<double?>(
-        valueListenable: task.progress,
-        builder: (context, progress, _) => CircularProgressIndicator(
-          color: Colors.white,
-          value: progress,
-        ),
-      ),
+    return ValueListenableBuilder<double?>(
+      valueListenable: task.progress,
+      builder: (context, progress, _) => PercentProgress(progress: progress),
     );
   }
 }

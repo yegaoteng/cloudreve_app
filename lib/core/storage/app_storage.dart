@@ -21,6 +21,7 @@ class AppStorage {
   static const _kUploadTasks = 'upload_tasks';
   static const _kShareHistory = 'share_history';
   static const _kUpdateCheckInterval = 'update_check_interval';
+  static const _kSiteSource = 'site_source';
   static const _kUpdateLastCheckAt = 'update_last_check_at';
 
   AppStorage(this._prefs, this._secure);
@@ -57,6 +58,11 @@ class AppStorage {
 
   // ---------- 检查更新 ----------
   /// 自动检查频率：launch / daily / weekly / monthly，默认每次启动。
+  String getSiteSource() => _prefs.getString(_kSiteSource) ?? 'origin';
+
+  Future<void> setSiteSource(String value) =>
+      _prefs.setString(_kSiteSource, value);
+
   String getUpdateCheckInterval() =>
       _prefs.getString(_kUpdateCheckInterval) ?? 'launch';
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/i18n/app_localizations.dart';
 import '../core/network/api_exception.dart';
+import '../core/i18n/admin_zh.dart';
 import 'admin_edit_page.dart';
 import '../core/network/fixed_site.dart';
 import '../core/theme/app_colors.dart';
@@ -562,7 +563,7 @@ class _SummaryViewState extends ConsumerState<_SummaryView> {
                     ],
                   ),
                 ),
-              if (!s.siteUrls.contains(fixedSiteUrl))
+              if (!s.siteUrls.contains(ref.read(activeSiteUrlProvider)))
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
@@ -945,7 +946,7 @@ class _ListViewState extends ConsumerState<_ListView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(entry.key,
+                            Text(adminKeyLabel(entry.key),
                                 style: TextStyle(
                                     fontSize: 11,
                                     color: Theme.of(context)
@@ -1094,7 +1095,7 @@ String _queueName(String name) {
     case 'remote_download':
       return '离线下载';
     default:
-      return name;
+      return adminKeyLabel(name);
   }
 }
 
@@ -1127,7 +1128,7 @@ class _AdminRow extends StatelessWidget {
         return (
           nick,
           '${_str('email')}  ·  ${_nested('edges', 'group')}'
-              '${_str('status').isNotEmpty ? '  ·  ${_str('status')}' : ''}',
+              '${_str('status').isNotEmpty ? '  ·  ${adminOptionLabel(_str('status'))}' : ''}',
           _str('created_at').split('T').first
         );
       case AdminSection.groups:
@@ -1139,7 +1140,7 @@ class _AdminRow extends StatelessWidget {
       case AdminSection.policies:
         return (
           _str('name'),
-          '${_str('type')}  ·  ${_str('entities_count')} 个 Blob  ·  ${formatSize(_int('entities_size'))}',
+          '${adminOptionLabel(_str('type'))}  ·  ${_str('entities_count')} 个文件实体  ·  ${formatSize(_int('entities_size'))}',
           ''
         );
       case AdminSection.files:
@@ -1164,14 +1165,14 @@ class _AdminRow extends StatelessWidget {
       case AdminSection.tasks:
         return (
           _str('type').isNotEmpty ? _str('type') : _str('id'),
-          '${_str('status')}  ·  ${_nested('public_state', 'error')}'
+          '${adminOptionLabel(_str('status'))}  ·  ${_nested('public_state', 'error')}'
               '${_str('created_at').isNotEmpty ? '  ·  ${_str('created_at').split('T').first}' : ''}',
           ''
         );
       case AdminSection.nodes:
         return (
           _str('name').isNotEmpty ? _str('name') : _str('id'),
-          '${_str('type')}  ·  ${_str('status')}  ·  ${_str('server')}',
+          '${adminOptionLabel(_str('type'))}  ·  ${adminOptionLabel(_str('status'))}  ·  ${_str('server')}',
           ''
         );
       case AdminSection.oauthClients:
@@ -1201,7 +1202,7 @@ class _AdminRow extends StatelessWidget {
       if (e.value is Map || e.value is List) continue;
       final text = '${e.value}';
       if (text.isEmpty || text.length > 40) continue;
-      parts.add('${e.key}: $text');
+      parts.add('${adminKeyLabel(e.key)}: ${adminOptionLabel(text)}');
       if (parts.length >= 3) break;
     }
     return parts.isEmpty ? '' : '  ·  ${parts.join('  ·  ')}';
@@ -1547,8 +1548,9 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
         child = SwitchListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          title: Text(field.label, style: const TextStyle(fontSize: 13)),
-          subtitle: Text(field.key,
+          title: Text(adminKeyLabel(field.key),
+              style: const TextStyle(fontSize: 13)),
+          subtitle: Text('${field.group} · ${adminKeyLabel(field.key)}',
               style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
           value: _boolValue(field.key),
           onChanged: (v) => _set(field.key, v ? 'true' : 'false'),
@@ -1562,7 +1564,8 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(field.label, style: const TextStyle(fontSize: 13)),
+              Text(adminKeyLabel(field.key),
+                  style: const TextStyle(fontSize: 13)),
               const SizedBox(height: 4),
               DropdownButtonFormField<String>(
                 isDense: true,
@@ -1573,11 +1576,14 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
                 ),
                 items: [
                   for (final option in options)
-                    DropdownMenuItem(value: option, child: Text(option)),
+                    DropdownMenuItem(
+                      value: option,
+                      child: Text(adminOptionLabel(option)),
+                    ),
                 ],
                 onChanged: (v) => _set(field.key, v ?? ''),
               ),
-              Text(field.key,
+              Text('${field.group} · ${adminKeyLabel(field.key)}',
                   style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
             ],
           ),
@@ -1599,8 +1605,8 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
                 : TextInputType.text,
             maxLines: long ? 3 : 1,
             decoration: InputDecoration(
-              labelText: field.label,
-              helperText: field.key,
+              labelText: adminKeyLabel(field.key),
+              helperText: '${field.group} · ${adminKeyLabel(field.key)}',
               helperStyle: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
               isDense: true,
               border: const OutlineInputBorder(),

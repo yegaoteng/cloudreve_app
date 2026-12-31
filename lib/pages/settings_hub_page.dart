@@ -6,10 +6,13 @@ import 'package:open_filex/open_filex.dart';
 import '../core/i18n/app_localizations.dart';
 import '../core/log/app_log.dart';
 import '../core/navigation/app_page_route.dart';
+import '../core/network/fixed_site.dart';
+import '../providers/settings_provider.dart';
 import '../core/theme/app_colors.dart';
 import '../widgets/common/section_title.dart';
 import '../widgets/common/settings_card.dart';
 import '../widgets/settings/language_setting_row.dart';
+import '../widgets/settings/segmented_slider.dart';
 import '../widgets/settings/theme_setting_row.dart';
 import '../widgets/settings/update_settings_row.dart';
 import 'about_page.dart';
@@ -62,6 +65,47 @@ class SettingsHubPage extends ConsumerWidget {
                 trailing: const SettingsChevron(),
                 onTap: () => Navigator.of(context).push(
                   appPageRoute(builder: (_) => const SettingsPage()),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          SectionTitle.settings(l10n.t('连接源')),
+          SettingsCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(l10n.t('切换源设置'),
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(l10n.t('同一站点的不同入口，切换后立即生效，登录状态保留'),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: context.appColors.textMuted)),
+                    const SizedBox(height: 14),
+                    SegmentedSlider(
+                      labels: [l10n.t('原版源'), l10n.t('腾讯 CDN 源')],
+                      index: settings.siteSource == siteSourceTencent ? 1 : 0,
+                      onChanged: (i) => ref
+                          .read(settingsProvider.notifier)
+                          .setSiteSource(i == 1 ? siteSourceTencent : siteSourceOrigin),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      l10n.t('当前地址：{url}', args: {
+                        'url': settings.siteSource == siteSourceTencent
+                            ? tencentCdnSiteUrl
+                            : originalSiteUrl
+                      }),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: context.appColors.textMuted),
+                    ),
+                  ],
                 ),
               ),
             ],

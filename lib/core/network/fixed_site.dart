@@ -4,13 +4,31 @@ import '../../models/site.dart';
 ///
 /// 站点列表、添加/编辑站点、站点切换等功能已移除，所有请求都指向这里。
 /// 修改站点时只需改这一个常量。
-const String fixedSiteUrl = 'https://pan.ffurry.cc.cd';
+/// 原版源。
+const String originalSiteUrl = 'https://pan.ffurry.cc.cd';
+
+/// 腾讯 CDN 源（同一站点的加速入口）。
+const String tencentCdnSiteUrl = 'https://pancdn.ffurry.cc.cd';
+
+/// 默认站点地址（兼容旧引用）。
+const String fixedSiteUrl = originalSiteUrl;
+
+/// 站点源标识：origin / tencent。
+const String siteSourceOrigin = 'origin';
+const String siteSourceTencent = 'tencent';
+
+/// 按当前源设置返回站点对象；id 保持一致，登录令牌不会失效。
+Site siteForSource(String source) => Site(
+      id: 'pan_ffurry_cc_cd',
+      name: '新帆 · 云盘',
+      baseUrl: source == siteSourceTencent ? tencentCdnSiteUrl : originalSiteUrl,
+    );
 
 /// 固定站点对象。id 保持稳定，保证已保存的登录令牌不会失效。
 const Site fixedSite = Site(
   id: 'pan_ffurry_cc_cd',
   name: '新帆 · 云盘',
-  baseUrl: fixedSiteUrl,
+  baseUrl: originalSiteUrl,
 );
 
 /// 可选：手动指定 Cloudflare Turnstile Site Key。

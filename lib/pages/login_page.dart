@@ -13,6 +13,7 @@ import '../providers/site_config_provider.dart';
 import '../widgets/common/cloudflare_turnstile_view.dart';
 import '../widgets/common/site_logo.dart';
 import '../widgets/popup/theme_popup.dart';
+import '../providers/settings_provider.dart';
 
 /// 登录页（固定站点，支持 Cloudflare Turnstile 验证码）。
 class LoginPage extends ConsumerStatefulWidget {
@@ -132,7 +133,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       );
       await ref
           .read(authProvider.notifier)
-          .signIn(fixedSite, result.token, result.user);
+          .signIn(ref.read(currentSiteProvider) ?? fixedSite, result.token, result.user);
     } on ApiException catch (e) {
       if (mounted) {
         if (e.isTwoFactor) {
@@ -259,7 +260,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   else
                     CloudflareTurnstileView(
                       siteKey: siteKey,
-                      baseUrl: fixedSiteUrl,
+                      baseUrl: ref.read(activeSiteUrlProvider),
                       theme: Theme.of(context).brightness == Brightness.dark
                           ? 'dark'
                           : 'light',
@@ -309,7 +310,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  fixedSiteUrl,
+                  ref.read(activeSiteUrlProvider),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                       fontSize: 12, color: scheme.onSurfaceVariant),

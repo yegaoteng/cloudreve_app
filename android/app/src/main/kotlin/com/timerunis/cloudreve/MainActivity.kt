@@ -34,9 +34,38 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyMaxRefreshRate()
         // 冷启动：通知点击带来的导航请求先缓存，等 Dart 主动领取。
         if (intent?.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false) == true) {
             pendingOpenDownloads = true
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyMaxRefreshRate()
+    }
+
+    /** 强制使用设备在当前分辨率下支持的最高屏幕刷新率。 */
+    private fun applyMaxRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val display = windowManager.defaultDisplay
+            val current = display.mode
+            val best =
+                display.supportedModes
+                    .filter {
+                        it.physicalWidth == current.physicalWidth &&
+                            it.physicalHeight == current.physicalHeight
+                    }
+                    .maxByOrNull { it.refreshRate }
+                    ?: display.supportedModes.maxByOrNull { it.refreshRate }
+            if (best != null) {
+                val params = window.attributes
+                params.preferredDisplayModeId = best.modeId
+                window.attributes = params
+            }
+        } catch (_: Exception) {
         }
     }
 

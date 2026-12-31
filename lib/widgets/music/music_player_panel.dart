@@ -6,11 +6,16 @@ import '../../models/file_item.dart';
 import '../../providers/music_provider.dart';
 import '../file/file_thumbnail.dart';
 
-/// 从顶部展开的音乐播放器控制台。
+/// 同一时间只允许一个控制台，避免播放时重复弹出叠加两层。
+bool _panelOpen = false;
+
+/// 从顶部展开的音乐播放器控制台（幂等）。
 ///
 /// 布局对齐官方 PlayerPopup.tsx：封面 + 曲目/艺术家/专辑、进度条、
 /// 循环模式 / 上一首 / 播放暂停 / 下一首 / 播放列表、音量与倍速。
 Future<void> showMusicPlayerPanel(BuildContext context) {
+  if (_panelOpen) return Future.value();
+  _panelOpen = true;
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -36,7 +41,7 @@ Future<void> showMusicPlayerPanel(BuildContext context) {
         ),
       ),
     ),
-  );
+  ).whenComplete(() => _panelOpen = false);
 }
 
 class _MusicPanel extends ConsumerWidget {
@@ -108,11 +113,27 @@ class _MusicPanel extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12)),
                         if (state.error != null)
-                          Text(state.error!,
-                              maxLines: 2,
-                              style: TextStyle(
-                                  fontSize: 10,
-                                  color: Theme.of(context).colorScheme.error)),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (state.loading)
+                                const SizedBox(
+                                    width: 10,
+                                    height: 10,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 1.5)),
+                              if (state.loading) const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(state.error!,
+                                    maxLines: 2,
+                                    style: TextStyle(
+                                        fontSize: 10,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error)),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                   ),
@@ -153,16 +174,41 @@ class _MusicPanel extends ConsumerWidget {
                         icon: const Icon(Icons.fast_rewind),
                         onPressed: () => ctrl.navigate(false),
                       ),
-                      IconButton(
-                        tooltip: state.playing ? l10n.t('暂停') : l10n.t('播放'),
-                        icon: Icon(
-                          state.playing
-                              ? Icons.pause_circle_filled
-                              : Icons.play_circle_filled,
-                          size: 44,
-                        ),
-                        onPressed: ctrl.toggle,
-                      ),
+                      // 加载中：暂停按钮位置显示转圈动画，加载好再播放。
+                      state.loading
+                          ? SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  const CircularProgressIndicator(
+                                      strokeWidth: 3),
+                                  Icon(Icons.pause,
+                                      size: 16,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withAlpha(140)),
+                                ],
+                              ),
+                            )
+                          : IconButton(
+                              tooltip: state.error != null
+                                  ? l10n.t('重新连接')
+                                  : (state.playing
+                                      ? l10n.t('暂停')
+                                      : l10n.t('播放')),
+                              icon: Icon(
+                                state.error != null
+                                    ? Icons.refresh
+                                    : (state.playing
+                                        ? Icons.pause_circle_filled
+                                        : Icons.play_circle_filled),
+                                size: 44,
+                              ),
+                              onPressed: ctrl.toggle,
+                            ),
                       IconButton(
                         tooltip: l10n.t('下一首'),
                         icon: const Icon(Icons.fast_forward),

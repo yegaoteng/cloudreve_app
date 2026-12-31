@@ -1,4 +1,6 @@
 import 'package:file_picker/file_picker.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -381,10 +383,10 @@ class _HomePageState extends ConsumerState<HomePage> {
           .toList();
       if (!playlist.any((f) => f.path == file.path)) playlist.add(file);
       final index = playlist.indexWhere((f) => f.path == file.path);
-      await ref
+      unawaited(showMusicPlayerPanel(context));
+      unawaited(ref
           .read(musicProvider.notifier)
-          .play(playlist, index < 0 ? 0 : index);
-      if (mounted) await showMusicPlayerPanel(context);
+          .play(playlist, index < 0 ? 0 : index));
       return;
     }
     await launchViewer(context, viewer: viewer, file: file);
@@ -436,6 +438,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             onSelect: () => _toggleSelect(file));
         break;
       case FileContextAction.getSourceLink:
+      case FileContextAction.copyDirectLink:
         _copySourceLink(file);
         break;
       case FileContextAction.refresh:
@@ -697,9 +700,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     final text = query.trim();
     if (text.isEmpty) return;
 
-    final parsed = parseShareLinkFromText(text, fixedSite.baseUrl);
+    final site = ref.read(currentSiteProvider) ?? fixedSite;
+    final parsed = parseShareLinkFromText(text, site.baseUrl);
     if (parsed != null) {
-      _openParsedShare(fixedSite, parsed);
+      _openParsedShare(site, parsed);
       return;
     }
 
@@ -1034,13 +1038,15 @@ class _HomePageState extends ConsumerState<HomePage> {
                         onPressed: _openDownloads,
                       ),
                     ),
-                    AppBarIconButton(
-                      icon: ref.watch(musicProvider).playing
-                          ? Icons.music_note
-                          : Icons.music_note_outlined,
-                      tooltip: l10n.t('音乐播放器'),
-                      onPressed: () => showMusicPlayerPanel(context),
-                    ),
+                    // 仅在存在播放会话时显示（播放中、暂停中都保留）。
+                    if (ref.watch(musicProvider).hasSession)
+                      AppBarIconButton(
+                        icon: ref.watch(musicProvider).playing
+                            ? Icons.music_note
+                            : Icons.music_note_outlined,
+                        tooltip: l10n.t('音乐播放器'),
+                        onPressed: () => showMusicPlayerPanel(context),
+                      ),
                     AppBarIconButton(
                       key: _searchKey,
                       icon: Icons.search,

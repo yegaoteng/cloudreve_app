@@ -12,6 +12,7 @@ import '../../models/user.dart';
 import '../../models/viewer.dart';
 import '../../providers/api_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../core/theme/app_colors.dart';
 
 /// 通用文件应用预览页：承载 Cloudreve 原版能打开的各类文件。
@@ -110,7 +111,8 @@ class _WebFileViewerState extends ConsumerState<WebFileViewer> {
       'size': '${widget.file.size}',
       if (user != null) 'user_hint': user.id,
     };
-    return Uri.parse(fixedSiteUrl).replace(
+    return Uri.parse(ref.read(currentSiteProvider)?.baseUrl ?? fixedSiteUrl)
+        .replace(
       path: '/',
       queryParameters: query,
     ).toString();
@@ -189,7 +191,7 @@ class _WebFileViewerState extends ConsumerState<WebFileViewer> {
         if (session.isNotEmpty) {
           await _controller.loadHtmlString(
             _bootstrapHtml(target, session),
-            baseUrl: '$fixedSiteUrl/',
+            baseUrl: '${ref.read(currentSiteProvider)?.baseUrl ?? fixedSiteUrl}/',
           );
           _started = true;
           return;
@@ -217,7 +219,7 @@ class _WebFileViewerState extends ConsumerState<WebFileViewer> {
       if (widget.viewer.isBuiltin) {
         final session = _sessionJson(ref.read(authProvider));
         _controller.loadHtmlString(_bootstrapHtml(_targetUrl!, session),
-            baseUrl: '$fixedSiteUrl/');
+            baseUrl: '${ref.read(currentSiteProvider)?.baseUrl ?? fixedSiteUrl}/');
       } else {
         _controller.reload();
       }
