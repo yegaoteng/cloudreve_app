@@ -14,6 +14,7 @@ class FolderCard extends StatelessWidget {
   final bool selectionMode;
   final VoidCallback onSelect;
   final VoidCallback onOpen;
+  final VoidCallback? onLongPress;
 
   const FolderCard({
     super.key,
@@ -21,6 +22,7 @@ class FolderCard extends StatelessWidget {
     required this.isSelected,
     required this.onSelect,
     required this.onOpen,
+    this.onLongPress,
     this.selectionMode = false,
   });
 
@@ -34,7 +36,7 @@ class FolderCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: selectionMode ? onSelect : onOpen,
-        onLongPress: onSelect,
+        onLongPress: onLongPress ?? onSelect,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SizedBox(

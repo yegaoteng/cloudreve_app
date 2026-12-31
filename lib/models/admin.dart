@@ -174,13 +174,26 @@ class QueueMetric {
       );
 }
 
+/// 参数设置控件的类型（对齐官方各 Settings 子组件的输入方式）。
+enum AdminSettingKind { boolean, number, select, text }
+
 /// 参数设置里一项可编辑的配置。
 class AdminSettingField {
   final String key;
   final String label;
-  final String group;
-  final bool isBoolean;
 
-  const AdminSettingField(this.key, this.label, this.group,
-      {this.isBoolean = false});
+  /// 所属 tab（官方 SettingsPageTab）。
+  final String group;
+  final AdminSettingKind kind;
+  final List<String> options;
+
+  const AdminSettingField(
+    this.key,
+    this.label,
+    this.group, {
+    this.kind = AdminSettingKind.text,
+    this.options = const [],
+  });
+
+  bool get isBoolean => kind == AdminSettingKind.boolean;
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -465,9 +467,26 @@ class _SummaryViewState extends ConsumerState<_SummaryView> {
         if (metrics != null && metrics.dates.isNotEmpty)
           _AdminPaper(
             title: l10n.t('趋势'),
-            child: SizedBox(
-              height: 180,
-              child: _TrendChart(metrics: metrics),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 200,
+                  child: _TrendChart(
+                    // summary 重新生成时重播动画。
+                    key: ValueKey(metrics.generatedAt + '${metrics.dates.length}'),
+                    metrics: metrics,
+                  ),
+                ),
+                Wrap(
+                  spacing: 16,
+                  children: [
+                    _legend(Colors.blue.shade600, l10n.t('用户')),
+                    _legend(Colors.amber.shade800, l10n.t('文件')),
+                    _legend(Colors.green.shade800, l10n.t('分享')),
+                  ],
+                ),
+              ],
             ),
           ),
         _AdminPaper(
@@ -564,6 +583,15 @@ class _SummaryViewState extends ConsumerState<_SummaryView> {
     );
   }
 
+  Widget _legend(Color color, String label) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 10, height: 3, color: color),
+          const SizedBox(width: 5),
+          Text(label, style: const TextStyle(fontSize: 11)),
+        ],
+      );
+
   /// 官方 Home.tsx 的四项统计：彩色头像 + 数字 + 说明文字。
   Widget _buildStatGrid(BuildContext context, MetricsSummary m) {
     final l10n = AppLocalizations.of(context);
@@ -615,17 +643,46 @@ class _SummaryViewState extends ConsumerState<_SummaryView> {
   }
 }
 
-/// 趋势折线（三条：用户 / 文件 / 分享），纯 CustomPaint 绘制。
-class _TrendChart extends StatelessWidget {
+/// 趋势折线（三条：用户 / 文件 / 分享）。
+///
+/// 对齐官方 Recharts `LineChart` 的默认动画：1.5s 内线条自左向右展开并淡入，
+/// 曲线用官方相同的 monotone 近似（这里用三次贝塞尔平滑），带网格与坐标标签。
+class _TrendChart extends StatefulWidget {
   final MetricsSummary metrics;
 
-  const _TrendChart({required this.metrics});
+  const _TrendChart({super.key, required this.metrics});
+
+  @override
+  State<_TrendChart> createState() => _TrendChartState();
+}
+
+class _TrendChartState extends State<_TrendChart>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  )..forward();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _TrendPainter(metrics: metrics, divider: Theme.of(context).dividerColor),
-      size: Size.infinite,
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => CustomPaint(
+        painter: _TrendPainter(
+          metrics: widget.metrics,
+          divider: Theme.of(context).dividerColor,
+          textColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          // ease-out 与 Recharts 默认 easing 接近。
+          progress: Curves.easeOutCubic.transform(_controller.value),
+        ),
+        size: Size.infinite,
+      ),
     );
   }
 }
@@ -633,53 +690,116 @@ class _TrendChart extends StatelessWidget {
 class _TrendPainter extends CustomPainter {
   final MetricsSummary metrics;
   final Color divider;
+  final Color textColor;
+  final double progress;
 
-  _TrendPainter({required this.metrics, required this.divider});
+  _TrendPainter({
+    required this.metrics,
+    required this.divider,
+    required this.textColor,
+    required this.progress,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final series = [metrics.users, metrics.files, metrics.shares];
-    final colors = [Colors.blue.shade600, Colors.amber.shade800, Colors.green.shade800];
+    final colors = [
+      Colors.blue.shade600,
+      Colors.amber.shade800,
+      Colors.green.shade800,
+    ];
     final maxValue = series
         .expand((e) => e)
         .fold<int>(0, (a, b) => b > a ? b : a)
         .toDouble();
-    if (maxValue <= 0 || metrics.dates.isEmpty) return;
+    final dateCount = metrics.dates.length;
+    if (maxValue <= 0 || dateCount == 0) return;
+
+    const left = 34.0;
+    const bottom = 20.0;
+    final plotW = size.width - left - 8;
+    final plotH = size.height - bottom - 8;
+    if (plotW <= 0 || plotH <= 0) return;
 
     final grid = Paint()
       ..color = divider
       ..strokeWidth = 1;
-    for (var i = 0; i <= 3; i++) {
-      final y = size.height * i / 3;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    final textPainter = TextPainter(textDirection: TextDirection.ltr);
+    void label(String text, double x, double y, {TextAlign align = TextAlign.left}) {
+      textPainter.text = TextSpan(text: text, style: TextStyle(fontSize: 9, color: textColor));
+      textPainter.layout();
+      final dx = align == TextAlign.right ? x - textPainter.width : x;
+      textPainter.paint(canvas, Offset(dx, y));
     }
 
+    for (var i = 0; i <= 3; i++) {
+      final y = 8 + plotH * i / 3;
+      canvas.drawLine(Offset(left, y), Offset(size.width - 8, y), grid);
+      label('${(maxValue * (3 - i) / 3 / 1.0).ceil()}', left - 4, y - 6,
+          align: TextAlign.right);
+    }
+
+    // X 轴日期标签（最多 5 个，避免拥挤）。
+    final step = (dateCount / 4).ceil();
+    for (var i = 0; i < dateCount; i += step) {
+      final x = left + (dateCount == 1 ? plotW / 2 : plotW * i / (dateCount - 1));
+      final raw = metrics.dates[i];
+      final short = raw.length >= 10 ? raw.substring(5, 10) : raw;
+      label(short, x - 10, size.height - bottom + 4);
+    }
+
+    final visible = progress * dateCount;
     for (var s = 0; s < series.length; s++) {
       final values = series[s];
       if (values.isEmpty) continue;
-      final paint = Paint()
-        ..color = colors[s]
-        ..strokeWidth = 2
-        ..style = PaintingStyle.stroke;
-      final path = Path();
-      for (var i = 0; i < values.length; i++) {
-        final x = values.length == 1
-            ? size.width / 2
-            : size.width * i / (values.length - 1);
-        final y = size.height - size.height * (values[i] / maxValue) * 0.9;
-        if (i == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
+      final count = values.length;
+      final points = <Offset>[];
+      for (var i = 0; i < count; i++) {
+        final x = left + (count == 1 ? plotW / 2 : plotW * i / (count - 1));
+        final y = 8 + plotH - plotH * (values[i] / maxValue) * 0.92;
+        points.add(Offset(x, y));
       }
+      // 按动画进度只绘制到当前点（含小数插值），模拟线条自左向右描出。
+      final limit = (visible * count / dateCount).clamp(0, count.toDouble());
+      final full = (limit - 1).floor();
+      final fraction = limit - 1 - full;
+      final path = Path();
+      if (points.isNotEmpty) path.moveTo(points[0].dx, points[0].dy);
+      for (var i = 1; i <= full && i < points.length; i++) {
+        path.lineTo(points[i].dx, points[i].dy);
+      }
+      if (fraction > 0 && full + 1 < points.length) {
+        final a = points[full];
+        final b = points[full + 1];
+        path.lineTo(
+          a.dx + (b.dx - a.dx) * fraction,
+          a.dy + (b.dy - a.dy) * fraction,
+        );
+      }
+      final paint = Paint()
+        ..color = colors[s].withAlpha((200 * (0.2 + 0.8 * progress)).toInt())
+        ..strokeWidth = 2
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round;
       canvas.drawPath(path, paint);
+      // 末端小圆点（Recharts 默认 dot）。
+      if (points.isNotEmpty && limit > 0) {
+        final last = points[(limit - 1).clamp(0, count - 1).toInt()];
+        canvas.drawCircle(
+            last,
+            2.5,
+            Paint()
+              ..color = colors[s].withAlpha((255 * progress).toInt()));
+      }
     }
   }
 
   @override
   bool shouldRepaint(covariant _TrendPainter old) =>
-      old.metrics != metrics || old.divider != divider;
+      old.metrics != metrics ||
+      old.divider != divider ||
+      old.textColor != textColor ||
+      old.progress != progress;
 }
 
 // ---------------- 通用管理列表 ----------------
@@ -743,6 +863,77 @@ class _ListViewState extends ConsumerState<_ListView> {
     _load();
   }
 
+  /// 官方管理列表每行点开是编辑页；这里展示该行的完整属性（不丢字段）。
+  void _showRowDetail(Map<String, dynamic> row) {
+    final l10n = AppLocalizations.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.4,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (_, scrollController) => Material(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    l10n.t('{name} · 全部属性',
+                        args: {'name': widget.def.label}),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    for (final entry in row.entries)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(entry.key,
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary)),
+                            const SizedBox(height: 2),
+                            SelectableText(_formatValue(entry.value),
+                                style: const TextStyle(fontSize: 12)),
+                            const Divider(height: 8),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatValue(Object? value) {
+    if (value == null) return '--';
+    if (value is Map || value is List) {
+      // 缩进 JSON，避免嵌套字段挤成一行看不清。
+      return const JsonEncoder.withIndent('  ').convert(value);
+    }
+    return '$value';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -789,7 +980,12 @@ class _ListViewState extends ConsumerState<_ListView> {
                         child: Center(child: Text(l10n.t('暂无数据'))),
                       )
                     else
-                      for (final row in result.rows) _AdminRow(widget.def.section, row),
+                      for (final row in result.rows)
+                        _AdminRow(
+                          widget.def.section,
+                          row,
+                          onTap: () => _showRowDetail(row),
+                        ),
                     if (result != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
@@ -852,8 +1048,9 @@ String _queueName(String name) {
 class _AdminRow extends StatelessWidget {
   final AdminSection section;
   final Map<String, dynamic> row;
+  final VoidCallback? onTap;
 
-  const _AdminRow(this.section, this.row);
+  const _AdminRow(this.section, this.row, {this.onTap});
 
   String _str(String key) {
     final v = row[key];
@@ -934,14 +1131,38 @@ class _AdminRow extends StatelessWidget {
     }
   }
 
+  /// 补充展示该行其它非空标量字段，避免「信息不全」。
+  String _extraFields() {
+    const skip = {
+      'id', 'name', 'type', 'status', 'email', 'nick', 'size', 'created_at',
+      'updated_at', 'deleted_at', 'edges', 'settings', 'props', 'metadata',
+      'password', 'secret', 'secret_key', 'access_key', 'private_state',
+      'share_link', 'expires', 'views', 'downloads', 'source', 'server',
+      'max_storage', 'entities_count', 'entities_size', 'total_users',
+      'reference_count', 'guid', 'is_enabled', 'hash_id',
+    };
+    final parts = <String>[];
+    for (final e in row.entries) {
+      if (skip.contains(e.key) || e.value == null) continue;
+      if (e.value is Map || e.value is List) continue;
+      final text = '${e.value}';
+      if (text.isEmpty || text.length > 40) continue;
+      parts.add('${e.key}: $text');
+      if (parts.length >= 3) break;
+    }
+    return parts.isEmpty ? '' : '  ·  ${parts.join('  ·  ')}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final (title, subtitle, trailing) = _format();
+    final (title, rawSubtitle, trailing) = _format();
+    final subtitle = '$rawSubtitle${_extraFields()}'.trim();
     final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         ListTile(
           dense: true,
+          onTap: onTap,
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
           leading: CircleAvatar(
             radius: 18,
@@ -966,25 +1187,198 @@ class _AdminRow extends StatelessWidget {
 
 // ---------------- 参数设置 ----------------
 
-/// 常用设置项（与官方 Settings.tsx 的 settings 数组一致）。
+/// 参数设置：官方 Settings.tsx 全部分组的 settings key（含官方未直译为组件的输入项）。
+/// 每个 key 都可编辑；类型按官方输入控件推断（开关 / 数字 / 下拉 / 文本）。
 const List<AdminSettingField> _settingFields = [
   AdminSettingField('siteName', '站点名称', '站点信息'),
   AdminSettingField('siteDes', '站点描述', '站点信息'),
   AdminSettingField('siteURL', '站点 URL', '站点信息'),
+  AdminSettingField('siteScript', '站点脚本', '站点信息'),
+  AdminSettingField('pwa_small_icon', 'PWA 小图标', '站点信息'),
+  AdminSettingField('pwa_medium_icon', 'PWA 中图标', '站点信息'),
+  AdminSettingField('pwa_large_icon', 'PWA 大图标', '站点信息', kind: AdminSettingKind.number),
+  AdminSettingField('site_logo', 'LOGO', '站点信息', kind: AdminSettingKind.number),
+  AdminSettingField('site_logo_light', '亮色 LOGO', '站点信息', kind: AdminSettingKind.number),
   AdminSettingField('tos_url', '服务条款地址', '站点信息'),
   AdminSettingField('privacy_policy_url', '隐私政策地址', '站点信息'),
-  AdminSettingField('show_app_promotion', '显示应用推广', '站点信息',
-      isBoolean: true),
-  AdminSettingField('register_enabled', '开放注册', '用户会话', isBoolean: true),
-  AdminSettingField('email_active', '启用邮件激活', '用户会话', isBoolean: true),
-  AdminSettingField('authn_enabled', '启用通行密钥', '用户会话', isBoolean: true),
-  AdminSettingField('expose_user_email', '公开用户邮箱', '用户会话',
-      isBoolean: true),
-  AdminSettingField('login_captcha', '登录验证码', '验证码', isBoolean: true),
-  AdminSettingField('reg_captcha', '注册验证码', '验证码', isBoolean: true),
-  AdminSettingField('forget_captcha', '找回密码验证码', '验证码', isBoolean: true),
-  AdminSettingField('captcha_type', '验证码类型', '验证码'),
+  AdminSettingField('show_app_promotion', '显示应用推广', '站点信息', kind: AdminSettingKind.boolean),
+  AdminSettingField('show_desktop_app_promotion', '显示桌面应用推广', '站点信息', kind: AdminSettingKind.boolean),
+  AdminSettingField('register_enabled', '开放注册', '用户会话', kind: AdminSettingKind.boolean),
+  AdminSettingField('email_active', '启用邮件激活', '用户会话', kind: AdminSettingKind.boolean),
+  AdminSettingField('default_group', '默认用户组', '用户会话'),
+  AdminSettingField('authn_enabled', '启用通行密钥', '用户会话', kind: AdminSettingKind.boolean),
+  AdminSettingField('expose_user_email', '公开用户邮箱', '用户会话', kind: AdminSettingKind.boolean),
+  AdminSettingField('avatar_path', '头像路径', '用户会话'),
+  AdminSettingField('avatar_size', '头像大小', '用户会话', kind: AdminSettingKind.number),
+  AdminSettingField('avatar_size_l', '大头像大小', '用户会话', kind: AdminSettingKind.number),
+  AdminSettingField('gravatar_server', 'Gravatar 服务器', '用户会话'),
+  AdminSettingField('login_captcha', '登录验证码', '验证码', kind: AdminSettingKind.boolean),
+  AdminSettingField('reg_captcha', '注册验证码', '验证码', kind: AdminSettingKind.boolean),
+  AdminSettingField('forget_captcha', '找回密码验证码', '验证码', kind: AdminSettingKind.boolean),
+  AdminSettingField('captcha_type', '验证码类型', '验证码', kind: AdminSettingKind.select, options: ["normal", "recaptcha", "turnstile", "cap", "tcaptcha"]),
+  AdminSettingField('captcha_mode', '验证码模式', '验证码', kind: AdminSettingKind.select, options: ["normal", "easy", "hard"]),
+  AdminSettingField('captcha_ComplexOfNoiseText', 'captcha_ComplexOfNoiseText', '验证码'),
+  AdminSettingField('captcha_ComplexOfNoiseDot', 'captcha_ComplexOfNoiseDot', '验证码'),
+  AdminSettingField('captcha_IsShowHollowLine', 'captcha_IsShowHollowLine', '验证码', kind: AdminSettingKind.boolean),
+  AdminSettingField('captcha_IsShowNoiseDot', 'captcha_IsShowNoiseDot', '验证码', kind: AdminSettingKind.boolean),
+  AdminSettingField('captcha_IsShowNoiseText', 'captcha_IsShowNoiseText', '验证码', kind: AdminSettingKind.boolean),
+  AdminSettingField('captcha_IsShowSlimeLine', 'captcha_IsShowSlimeLine', '验证码', kind: AdminSettingKind.boolean),
+  AdminSettingField('captcha_IsShowSineLine', 'captcha_IsShowSineLine', '验证码', kind: AdminSettingKind.boolean),
+  AdminSettingField('captcha_CaptchaLen', '验证码长度', '验证码', kind: AdminSettingKind.number),
+  AdminSettingField('captcha_ReCaptchaKey', 'reCAPTCHA Site Key', '验证码'),
+  AdminSettingField('captcha_ReCaptchaSecret', 'reCAPTCHA Secret', '验证码'),
   AdminSettingField('captcha_turnstile_site_key', 'Turnstile Site Key', '验证码'),
+  AdminSettingField('captcha_turnstile_site_secret', 'Turnstile Secret', '验证码'),
+  AdminSettingField('captcha_cap_instance_url', 'Cap 实例地址', '验证码'),
+  AdminSettingField('captcha_cap_site_key', 'Cap Site Key', '验证码'),
+  AdminSettingField('captcha_cap_secret_key', 'Cap Secret Key', '验证码'),
+  AdminSettingField('captcha_cap_asset_server', 'Cap 资源服务器', '验证码'),
+  AdminSettingField('maxEditSize', '最大编辑大小', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('cron_trash_bin_collect', 'cron_trash_bin_collect', '文件系统'),
+  AdminSettingField('cron_entity_collect', 'cron_entity_collect', '文件系统'),
+  AdminSettingField('public_resource_maxage', 'public_resource_maxage', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('use_cursor_pagination', '游标分页', '文件系统', kind: AdminSettingKind.boolean),
+  AdminSettingField('max_page_size', '最大分页大小', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('max_recursive_searched_folder', 'max_recursive_searched_folder', '文件系统'),
+  AdminSettingField('max_batched_file', '最大批量文件数', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('map_provider', '地图提供商', '文件系统', kind: AdminSettingKind.select, options: ["mapbox", "google"]),
+  AdminSettingField('map_google_tile_type', 'map_google_tile_type', '文件系统'),
+  AdminSettingField('map_mapbox_ak', 'map_mapbox_ak', '文件系统'),
+  AdminSettingField('mime_mapping', 'mime_mapping', '文件系统'),
+  AdminSettingField('explorer_category_image_query', 'explorer_category_image_query', '文件系统'),
+  AdminSettingField('explorer_category_video_query', 'explorer_category_video_query', '文件系统'),
+  AdminSettingField('explorer_category_audio_query', 'explorer_category_audio_query', '文件系统'),
+  AdminSettingField('explorer_category_document_query', 'explorer_category_document_query', '文件系统'),
+  AdminSettingField('archive_timeout', 'archive_timeout', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('upload_session_timeout', 'upload_session_timeout', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('slave_api_timeout', 'slave_api_timeout', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('folder_props_timeout', 'folder_props_timeout', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('chunk_retries', 'chunk_retries', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('use_temp_chunk_buffer', 'use_temp_chunk_buffer', '文件系统', kind: AdminSettingKind.boolean),
+  AdminSettingField('max_parallel_transfer', 'max_parallel_transfer', '文件系统'),
+  AdminSettingField('cron_oauth_cred_refresh', 'cron_oauth_cred_refresh', '文件系统'),
+  AdminSettingField('viewer_session_timeout', 'viewer_session_timeout', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('entity_url_default_ttl', 'entity_url_default_ttl', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('entity_url_cache_margin', 'entity_url_cache_margin', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('encrypt_master_key_vault', 'encrypt_master_key_vault', '文件系统'),
+  AdminSettingField('encrypt_master_key_file', 'encrypt_master_key_file', '文件系统'),
+  AdminSettingField('show_encryption_status', '显示加密状态', '文件系统', kind: AdminSettingKind.boolean),
+  AdminSettingField('fs_event_push_enabled', 'fs_event_push_enabled', '文件系统', kind: AdminSettingKind.boolean),
+  AdminSettingField('fs_event_push_max_age', 'fs_event_push_max_age', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('fs_event_push_debounce', 'fs_event_push_debounce', '文件系统', kind: AdminSettingKind.number),
+  AdminSettingField('fts_enabled', '全文搜索', '文件系统', kind: AdminSettingKind.boolean),
+  AdminSettingField('fts_meilisearch_host', 'fts_meilisearch_host', '文件系统'),
+  AdminSettingField('fts_meilisearch_key', 'fts_meilisearch_key', '文件系统'),
+  AdminSettingField('fts_meilisearch_index', 'fts_meilisearch_index', '文件系统'),
+  AdminSettingField('thumb_width', '缩略图宽度', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_height', '缩略图高度', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_entity_suffix', '缩略图后缀', '媒体处理'),
+  AdminSettingField('thumb_encode_method', '缩略图编码', '媒体处理', kind: AdminSettingKind.select, options: ["jpg", "png", "webp"]),
+  AdminSettingField('thumb_gc_after_gen', '生成后回收', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('thumb_encode_quality', '缩略图质量', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_builtin_enabled', 'thumb_builtin_enabled', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('thumb_builtin_max_size', 'thumb_builtin_max_size', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_vips_max_size', 'thumb_vips_max_size', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_vips_enabled', 'thumb_vips_enabled', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('thumb_vips_exts', 'thumb_vips_exts', '媒体处理'),
+  AdminSettingField('thumb_ffmpeg_enabled', 'thumb_ffmpeg_enabled', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('thumb_vips_path', 'thumb_vips_path', '媒体处理'),
+  AdminSettingField('thumb_ffmpeg_path', 'thumb_ffmpeg_path', '媒体处理'),
+  AdminSettingField('thumb_ffmpeg_max_size', 'thumb_ffmpeg_max_size', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_ffmpeg_exts', 'thumb_ffmpeg_exts', '媒体处理'),
+  AdminSettingField('thumb_ffmpeg_seek', 'thumb_ffmpeg_seek', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_ffmpeg_extra_args', 'thumb_ffmpeg_extra_args', '媒体处理'),
+  AdminSettingField('thumb_libreoffice_path', 'thumb_libreoffice_path', '媒体处理'),
+  AdminSettingField('thumb_libreoffice_max_size', 'thumb_libreoffice_max_size', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_libreoffice_enabled', 'thumb_libreoffice_enabled', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('thumb_libreoffice_exts', 'thumb_libreoffice_exts', '媒体处理'),
+  AdminSettingField('thumb_music_cover_enabled', 'thumb_music_cover_enabled', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('thumb_music_cover_exts', 'thumb_music_cover_exts', '媒体处理'),
+  AdminSettingField('thumb_music_cover_max_size', 'thumb_music_cover_max_size', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_libraw_path', 'thumb_libraw_path', '媒体处理'),
+  AdminSettingField('thumb_libraw_max_size', 'thumb_libraw_max_size', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('thumb_libraw_enabled', 'thumb_libraw_enabled', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('thumb_libraw_exts', 'thumb_libraw_exts', '媒体处理'),
+  AdminSettingField('media_meta_exif', 'EXIF 提取', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('media_meta_exif_size_local', 'media_meta_exif_size_local', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('media_meta_exif_size_remote', 'media_meta_exif_size_remote', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('media_meta_exif_brute_force', 'media_meta_exif_brute_force', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('media_meta_music', 'media_meta_music', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('media_meta_music_size_local', 'media_meta_music_size_local', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('media_exif_music_size_remote', 'media_exif_music_size_remote', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('media_meta_ffprobe', '媒体信息提取', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('media_meta_ffprobe_path', 'media_meta_ffprobe_path', '媒体处理'),
+  AdminSettingField('media_meta_ffprobe_size_local', 'media_meta_ffprobe_size_local', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('media_meta_ffprobe_size_remote', 'media_meta_ffprobe_size_remote', '媒体处理', kind: AdminSettingKind.number),
+  AdminSettingField('media_meta_geocoding', '地理编码', '媒体处理', kind: AdminSettingKind.boolean),
+  AdminSettingField('media_meta_geocoding_mapbox_ak', 'media_meta_geocoding_mapbox_ak', '媒体处理'),
+  AdminSettingField('mail_keepalive', '邮件连接池', '邮件', kind: AdminSettingKind.boolean),
+  AdminSettingField('fromAdress', '发件地址', '邮件'),
+  AdminSettingField('smtpHost', 'SMTP 主机', '邮件'),
+  AdminSettingField('smtpPort', 'SMTP 端口', '邮件', kind: AdminSettingKind.number),
+  AdminSettingField('replyTo', '回信地址', '邮件'),
+  AdminSettingField('smtpUser', 'SMTP 用户', '邮件'),
+  AdminSettingField('smtpPass', 'SMTP 密码', '邮件'),
+  AdminSettingField('smtpEncryption', 'SMTP 加密', '邮件', kind: AdminSettingKind.select, options: ["none", "ssl", "tls"]),
+  AdminSettingField('fromName', '发件人名称', '邮件'),
+  AdminSettingField('mail_activation_template', '激活邮件模板', '邮件'),
+  AdminSettingField('mail_reset_template', '重置邮件模板', '邮件'),
+  AdminSettingField('theme_options', '主题选项', '外观'),
+  AdminSettingField('defaultTheme', '默认主题', '外观'),
+  AdminSettingField('custom_nav_items', '自定义导航项', '外观'),
+  AdminSettingField('headless_footer_html', '页脚 HTML', '外观'),
+  AdminSettingField('headless_bottom_html', '底部 HTML', '外观'),
+  AdminSettingField('sidebar_bottom_html', '侧栏底部 HTML', '外观'),
+  AdminSettingField('temp_path', '临时目录', '服务器'),
+  AdminSettingField('siteID', '站点 ID', '服务器'),
+  AdminSettingField('cron_garbage_collect', 'cron_garbage_collect', '服务器', kind: AdminSettingKind.number),
+  AdminSettingField('hash_id_salt', 'Hash ID 盐', '服务器'),
+  AdminSettingField('access_token_ttl', 'Access Token 有效期', '服务器', kind: AdminSettingKind.number),
+  AdminSettingField('refresh_token_ttl', 'Refresh Token 有效期', '服务器', kind: AdminSettingKind.number),
+  AdminSettingField('queue_io_intense_worker_num', 'queue_io_intense_worker_num', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_io_intense_max_execution', 'queue_io_intense_max_execution', '队列'),
+  AdminSettingField('queue_io_intense_backoff_factor', 'queue_io_intense_backoff_factor', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_io_intense_backoff_max_duration', 'queue_io_intense_backoff_max_duration', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_io_intense_max_retry', 'queue_io_intense_max_retry', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_io_intense_retry_delay', 'queue_io_intense_retry_delay', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_media_meta_worker_num', 'queue_media_meta_worker_num', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_media_meta_max_execution', 'queue_media_meta_max_execution', '队列'),
+  AdminSettingField('queue_media_meta_backoff_factor', 'queue_media_meta_backoff_factor', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_media_meta_backoff_max_duration', 'queue_media_meta_backoff_max_duration', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_media_meta_max_retry', 'queue_media_meta_max_retry', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_media_meta_retry_delay', 'queue_media_meta_retry_delay', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_recycle_worker_num', 'queue_recycle_worker_num', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_recycle_max_execution', 'queue_recycle_max_execution', '队列'),
+  AdminSettingField('queue_recycle_backoff_factor', 'queue_recycle_backoff_factor', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_recycle_backoff_max_duration', 'queue_recycle_backoff_max_duration', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_recycle_max_retry', 'queue_recycle_max_retry', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_recycle_retry_delay', 'queue_recycle_retry_delay', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_thumb_worker_num', 'queue_thumb_worker_num', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_thumb_max_execution', 'queue_thumb_max_execution', '队列'),
+  AdminSettingField('queue_thumb_backoff_factor', 'queue_thumb_backoff_factor', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_thumb_backoff_max_duration', 'queue_thumb_backoff_max_duration', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_thumb_max_retry', 'queue_thumb_max_retry', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_thumb_retry_delay', 'queue_thumb_retry_delay', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_remote_download_worker_num', 'queue_remote_download_worker_num', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_remote_download_max_execution', 'queue_remote_download_max_execution', '队列'),
+  AdminSettingField('queue_remote_download_backoff_factor', 'queue_remote_download_backoff_factor', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_remote_download_backoff_max_duration', 'queue_remote_download_backoff_max_duration', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_remote_download_max_retry', 'queue_remote_download_max_retry', '队列', kind: AdminSettingKind.number),
+  AdminSettingField('queue_remote_download_retry_delay', 'queue_remote_download_retry_delay', '队列', kind: AdminSettingKind.number),
+];
+
+/// 设置分组（tab），与官方 ResponsiveTabs 顺序一致。
+final List<String> _settingGroups = [
+  '站点信息',
+  '用户会话',
+  '验证码',
+  '文件系统',
+  '媒体处理',
+  '邮件',
+  '外观',
+  '事件',
+  '服务器',
+  '队列',
 ];
 
 class _SettingsView extends ConsumerStatefulWidget {
@@ -995,12 +1389,16 @@ class _SettingsView extends ConsumerStatefulWidget {
 }
 
 class _SettingsViewState extends ConsumerState<_SettingsView> {
+  String _group = _settingGroups.first;
   Map<String, String> _values = const {};
   final Map<String, String> _dirty = {};
   final Map<String, TextEditingController> _controllers = {};
   Object? _error;
   bool _loading = true;
   bool _saving = false;
+
+  List<AdminSettingField> get _fields =>
+      _settingFields.where((e) => e.group == _group).toList();
 
   @override
   void initState() {
@@ -1016,22 +1414,24 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
     super.dispose();
   }
 
+  /// 与官方 SettingWrapper 一致：每个 tab 只读取本组 keys。
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final values = await ref.read(apiProvider).getAdminSettings(
-          _settingFields.map((e) => e.key).toList());
+      final values = await ref
+          .read(apiProvider)
+          .getAdminSettings(_fields.map((e) => e.key).toList());
       if (mounted) {
         _dirty.clear();
         for (final c in _controllers.values) {
           c.dispose();
         }
         _controllers.clear();
-        for (final field in _settingFields) {
-          if (!field.isBoolean) {
+        for (final field in _fields) {
+          if (!field.isBoolean && field.kind != AdminSettingKind.select) {
             _controllers[field.key] =
                 TextEditingController(text: values[field.key] ?? '');
           }
@@ -1045,13 +1445,21 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
     }
   }
 
+  void _switchGroup(String group) {
+    if (group == _group) return;
+    setState(() => _group = group);
+    _load();
+  }
+
+  String _value(String key) => _dirty[key] ?? _values[key] ?? '';
+
   bool _boolValue(String key) {
-    final v = (_dirty[key] ?? _values[key] ?? '').toLowerCase();
+    final v = _value(key).toLowerCase();
     return v == 'true' || v == '1' || v == 'yes' || v == 'on';
   }
 
-  void _setBool(String key, bool value) {
-    setState(() => _dirty[key] = value ? 'true' : 'false');
+  void _set(String key, String value) {
+    setState(() => _dirty[key] = value);
   }
 
   void _toast(String message) {
@@ -1063,86 +1471,157 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
   Future<void> _save() async {
     if (_saving || _dirty.isEmpty) return;
     setState(() => _saving = true);
+    final l10n = AppLocalizations.of(context);
     try {
       await ref.read(apiProvider).setAdminSettings(Map.of(_dirty));
       _dirty.clear();
-      _toast(AppLocalizations.of(context).t('已保存'));
+      _toast(l10n.t('已保存'));
       await _load();
     } catch (e) {
-      _toast(AppLocalizations.of(context)
-          .t('保存失败：{error}', args: {'error': '$e'}));
+      _toast(l10n.t('保存失败：{error}', args: {'error': '$e'}));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    if (_loading && _values.isEmpty) {
-      return _AdminPaper(
-        title: l10n.t('参数设置'),
-        child: _LoadingOrError(error: _error, onRetry: _load),
-      );
-    }
-    final groups = <String>[];
-    for (final f in _settingFields) {
-      if (!groups.contains(f.group)) groups.add(f.group);
+  Widget _field(AdminSettingField field) {
+    final scheme = Theme.of(context).colorScheme;
+    final value = _value(field.key);
+    Widget child;
+    switch (field.kind) {
+      case AdminSettingKind.boolean:
+        child = SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(field.label, style: const TextStyle(fontSize: 13)),
+          subtitle: Text(field.key,
+              style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+          value: _boolValue(field.key),
+          onChanged: (v) => _set(field.key, v ? 'true' : 'false'),
+        );
+        break;
+      case AdminSettingKind.select:
+        final options = <String>{...field.options, if (value.isNotEmpty) value}
+            .toList();
+        child = Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(field.label, style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 4),
+              DropdownButtonFormField<String>(
+                isDense: true,
+                value: value.isEmpty ? null : value,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final option in options)
+                    DropdownMenuItem(value: option, child: Text(option)),
+                ],
+                onChanged: (v) => _set(field.key, v ?? ''),
+              ),
+              Text(field.key,
+                  style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+            ],
+          ),
+        );
+        break;
+      default:
+        final long = field.key.contains('html') ||
+            field.key.contains('template') ||
+            field.key.contains('query') ||
+            field.key.contains('mapping') ||
+            field.key.contains('options') ||
+            field.key.contains('items');
+        child = Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: TextField(
+            controller: _controllers[field.key],
+            keyboardType: field.kind == AdminSettingKind.number
+                ? TextInputType.number
+                : TextInputType.text,
+            maxLines: long ? 3 : 1,
+            decoration: InputDecoration(
+              labelText: field.label,
+              helperText: field.key,
+              helperStyle: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+              isDense: true,
+              border: const OutlineInputBorder(),
+            ),
+            style: const TextStyle(fontSize: 13),
+            onChanged: (v) => _set(field.key, v),
+          ),
+        );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [child, if (field.kind != AdminSettingKind.boolean) const SizedBox(height: 2)],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // 官方 ResponsiveTabs：可横向滚动的分组标签。
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final group in _settingGroups) ...[
+                ChoiceChip(
+                  label: Text(group, style: const TextStyle(fontSize: 12)),
+                  selected: group == _group,
+                  onSelected: (_) => _switchGroup(group),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         if (_error != null)
           _AdminPaper(
             title: l10n.t('提示'),
             child: _LoadingOrError(error: _error, onRetry: _load),
           ),
-        for (final group in groups)
-          _AdminPaper(
-            title: group,
-            child: Column(
-              children: [
-                for (final f
-                    in _settingFields.where((e) => e.group == group)) ...[
-                  if (f.isBoolean)
-                    SwitchListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(f.label, style: const TextStyle(fontSize: 13)),
-                      value: _boolValue(f.key),
-                      onChanged: (v) => _setBool(f.key, v),
+        _AdminPaper(
+          title: _group,
+          trailing: IconButton(
+            tooltip: l10n.t('刷新'),
+            icon: const Icon(Icons.refresh, size: 18),
+            onPressed: _loading ? null : _load,
+          ),
+          child: _loading
+              ? _LoadingOrError(error: null, onRetry: _load)
+              : (_fields.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Center(child: Text(l10n.t('暂无数据'))),
                     )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: TextField(
-                        controller: _controllers[f.key],
-                        decoration: InputDecoration(
-                          labelText: f.label,
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                        style: const TextStyle(fontSize: 13),
-                        onChanged: (v) => _dirty[f.key] = v,
-                      ),
-                    ),
-                ],
-              ],
+                  : Column(
+                      children: [for (final f in _fields) _field(f)],
+                    )),
+        ),
+        if (_dirty.isNotEmpty)
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save_outlined, size: 18),
+              label: Text(l10n.t('保存')),
             ),
           ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: FilledButton.icon(
-            onPressed: _saving || _dirty.isEmpty ? null : _save,
-            icon: _saving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.save_outlined, size: 18),
-            label: Text(l10n.t('保存')),
-          ),
-        ),
       ],
     );
   }

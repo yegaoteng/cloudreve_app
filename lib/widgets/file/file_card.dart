@@ -25,6 +25,9 @@ class FileCard extends StatelessWidget {
   final bool showThumb;
   final VoidCallback onSelect;
 
+  /// 长按：打开属性面板（原版右键「查看详情」对应交互）。
+  final VoidCallback? onLongPress;
+
   /// 打开时回传缩略图区域，供 Hero 从缩略图位置飞行。
   final ValueChanged<Rect> onOpen;
   final CloudreveApi? api;
@@ -38,6 +41,7 @@ class FileCard extends StatelessWidget {
     required this.isSelected,
     required this.onSelect,
     required this.onOpen,
+    this.onLongPress,
     this.selectionMode = false,
     this.showThumb = true,
     this.api,
@@ -159,7 +163,7 @@ class FileCard extends StatelessWidget {
                 color: Colors.transparent,
                 child: InstantInk(
                   onTap: onSelect,
-                  onLongPress: onSelect,
+                  onLongPress: onLongPress ?? onSelect,
                   onDoubleTap:
                       selectionMode ? null : () => _openFromCard(context),
                   // 文件卡片打开会触发 Hero，源卡片可能很快被替换；

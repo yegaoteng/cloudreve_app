@@ -22,6 +22,8 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 - 网格 / 列表布局，可开关缩略图、调整排序与分页大小
 - 网格视图按屏幕宽度自适应 2 / 3 / 4 列
 - 文件夹与文件分区展示，面包屑导航，关键词搜索
+- 打开方式与官方一致：读取 `/site/config/explorer` 的 `file_viewers` 与 `default_viewer_mapping`，按扩展名列出可用文件应用（图片、视频、音乐、PDF、EPUB、Markdown/代码、Office、draw.io、Photopea、Excalidraw、压缩包、3D 模型等），内置 viewer 由官方前端页面承载，custom/WOPI 走实体直链或 viewer 会话
+- 长按文件/文件夹弹出原版风格「详情 / 属性」面板：缩略图、EXIF/音乐/媒体流信息、自定义属性、基本信息、标签、文件 Blob 与完整 JSON 属性
 - 多选、全选、反选，支持批量下载与删除
 - 图片、视频、音乐、文档分类浏览
 - 侧边栏目录树，实时显示存储空间用量
@@ -79,4 +81,5 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 - 入口判定与官方前端一致：`group.permission` 是 base64 编码的 boolset，第 0 位 `is_admin` 为 1 时，右上角用户菜单出现「管理面板」。
 - 接口路径、字段与分组名称对照官方前端 `src/api/api.ts`、`src/api/dashboard.ts`、`public/locales/zh-CN/dashboard.json` 与后端 `routers/router.go` 的 `admin` 路由组，均走 `/api/v4/admin/...` 并携带登录 JWT。
 - 网格文件卡片沿用原版 Web 交互：单击选中、双击打开预览。双击窗口放宽到 450ms，且首次单击会等双击判定结束再选中，避免第一次点击立刻进入多选态导致双击失效。
-- 参数设置只开放常用键（站点信息 / 用户会话 / 验证码），修改后以 `PATCH /admin/settings` 提交差异项；其余高级设置仍请在 Web 端仪表盘操作。
+- 参数设置按官方 `Settings.tsx` 全部分组（站点信息、用户会话、验证码、文件系统、媒体处理、邮件、外观、事件、服务器、队列）开放 175 个 key，按开关 / 数字 / 下拉 / 文本控件编辑，只以 `PATCH /admin/settings` 提交改动项；面板首页趋势图带 1.5s 描线动画；列表行点开可查看该条目的全部属性。
+- 官方前端支持 `?path=&viewer=&open=&size=&user_hint=` 直接进入 viewer，登录态存于 localStorage 的 `cloudreve_session`；App 在 WebView 里注入会话后跳转到该地址，因此原版能打开的文件类型这里都能打开。

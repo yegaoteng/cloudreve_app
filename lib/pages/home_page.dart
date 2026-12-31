@@ -35,10 +35,11 @@ import '../widgets/popup/file_operations_popup.dart';
 import '../widgets/popup/more_menu_popup.dart';
 import '../widgets/popup/sort_popup.dart';
 import '../widgets/popup/user_menu_popup.dart';
-import '../widgets/sheet/file_info_sheet.dart';
 import '../widgets/sheet/share_create_sheet.dart';
 import '../widgets/viewer/image_viewer.dart';
 import '../widgets/viewer/video_player_viewer.dart';
+import '../widgets/viewer/viewer_opener.dart';
+import '../widgets/sheet/file_properties_sheet.dart';
 import 'admin_page.dart';
 import 'downloads_page.dart';
 import 'my_shares_page.dart';
@@ -315,11 +316,18 @@ class _HomePageState extends ConsumerState<HomePage> {
     } else if (isVideo(file)) {
       _openVideoPlayer(file, cardRect: cardRect);
     } else {
-      showModalBottomSheet(
-        context: context,
-        builder: (context) => FileInfoSheet(file: file),
-      );
+      // 其余类型按站点配置的文件应用（viewer）打开，覆盖原版能预览的全部格式。
+      openWithViewers(context, ref, file);
     }
+  }
+
+  /// 长按 → 原版风格的「详情 / 属性」面板。
+  void _openProperties(FileItem file) {
+    showFileProperties(
+      context,
+      file: file,
+      onSelect: () => _toggleSelect(file),
+    );
   }
 
   /// 打开「收藏的分享链接」：真实地址在 metadata 里，打开的是分享页，
@@ -1097,6 +1105,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       showThumbnails: browse.thumbnails,
       selectedPaths: browse.selectedPaths,
       onOpen: _open,
+      onLongPress: _openProperties,
       onOpenWithRect: (file, rect) => _open(file, cardRect: rect),
       heroScope: _bodyTransitionKey,
       onSelect: _toggleSelect,

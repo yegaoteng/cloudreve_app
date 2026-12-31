@@ -22,6 +22,9 @@ class FileBrowserView extends StatelessWidget {
   final ValueChanged<FileItem> onOpen;
   final ValueChanged<FileItem> onSelect;
 
+  /// 长按：打开原版风格的「详情 / 属性」面板。
+  final ValueChanged<FileItem>? onLongPress;
+
   /// 文件卡片打开时额外回传卡片区域，供 Hero 飞入动画使用。
   final void Function(FileItem file, Rect rect)? onOpenWithRect;
 
@@ -61,6 +64,7 @@ class FileBrowserView extends StatelessWidget {
     required this.selectedPaths,
     required this.onOpen,
     required this.onSelect,
+    this.onLongPress,
     this.onOpenWithRect,
     this.heroScope = '',
     this.api,
@@ -97,6 +101,8 @@ class FileBrowserView extends StatelessWidget {
             showChevron: showChevron,
             onSelect: () => onSelect(file),
             onOpen: () => onOpen(file),
+            onLongPress:
+                onLongPress == null ? null : () => onLongPress!(file),
           );
         },
       );
@@ -143,6 +149,9 @@ class FileBrowserView extends StatelessWidget {
                     selectionMode: selecting,
                     onSelect: () => onSelect(folder),
                     onOpen: () => onOpen(folder),
+                    onLongPress: onLongPress == null
+                        ? null
+                        : () => onLongPress!(folder),
                   );
                 },
               ),
@@ -181,6 +190,8 @@ class FileBrowserView extends StatelessWidget {
       selectionMode: selecting,
       showThumb: showThumbnails,
       onSelect: () => onSelect(file),
+      onLongPress:
+          onLongPress == null ? null : () => onLongPress!(file),
       onOpen: (thumbRect) {
         final handler = onOpenWithRect;
         if (handler == null || thumbRect.isEmpty) {

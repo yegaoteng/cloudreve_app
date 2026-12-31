@@ -11,6 +11,7 @@ class FileListTile extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onSelect;
   final VoidCallback onOpen;
+  final VoidCallback? onLongPress;
 
   /// 是否处于多选状态：此时点击整行是切换选择，而不是打开。
   final bool selectionMode;
@@ -24,6 +25,7 @@ class FileListTile extends StatelessWidget {
     required this.isSelected,
     required this.onSelect,
     required this.onOpen,
+    this.onLongPress,
     this.selectionMode = false,
     this.showChevron = false,
   });
@@ -48,6 +50,7 @@ class FileListTile extends StatelessWidget {
               size: 18, color: Theme.of(context).colorScheme.outline)
           : null,
       onTap: selectionMode ? onSelect : onOpen,
+      onLongPress: onLongPress,
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../models/admin.dart';
 import '../../models/file_item.dart';
+import '../../models/viewer.dart';
 import '../../models/share.dart';
 import '../../models/site.dart';
 import '../../models/site_config.dart';
@@ -379,6 +380,12 @@ class CloudreveApi {
     return LoginConfig.fromJson(data as Map<String, dynamic>? ?? {});
   }
 
+  /// 文件管理器配置：内置文件应用清单与默认打开方式。
+  Future<ExplorerConfig> getExplorerConfig() async {
+    final data = await _get('site/config/explorer');
+    return ExplorerConfig.fromJson(data as Map<String, dynamic>? ?? {});
+  }
+
   // ---------- 验证码 ----------
   Future<CaptchaResult> getCaptcha() async {
     final data = await _get('site/captcha');
@@ -521,6 +528,62 @@ class CloudreveApi {
       return data['url'] as String;
     }
     if (data is String) return data;
+    return null;
+  }
+
+  /// 文件详情（原版属性面板数据源）：`extended=true` 会带上
+  /// `extended_info`（存储策略、实体/版本、加密状态等）。
+  Future<Map<String, dynamic>> getFileInfo(
+    String uri, {
+    bool extended = true,
+    bool folderSummary = false,
+  }) async {
+    final data = await _get('file/info', queryParameters: {
+      'uri': uri,
+      if (extended) 'extended': true,
+      if (folderSummary) 'folder_summary': true,
+    });
+    return data is Map ? data.cast<String, dynamic>() : {};
+  }
+
+  /// 创建实体直链（可用于自定义 viewer 的 {$src} 变量、WOPI 等）。
+  Future<String> getFileEntityUrl(
+    String uri, {
+    String? entity,
+    bool usePrimarySiteUrl = true,
+  }) async {
+    final data = await _post('file/url', data: {
+      'uris': [uri],
+      if (entity != null && entity.isNotEmpty) 'entity': entity,
+      'use_primary_site_url': usePrimarySiteUrl,
+    });
+    if (data is Map) {
+      final urls = data['urls'];
+      if (urls is List && urls.isNotEmpty && urls.first is Map) {
+        final url = (urls.first as Map)['url'];
+        if (url is String && url.isNotEmpty) return url;
+      }
+    }
+    throw ApiException(-1, '文件直链获取失败');
+  }
+
+  /// WOPI viewer 会话；返回 `wopi_src`（可直接放进 WebView）。
+  Future<String?> createViewerSession({
+    required String uri,
+    required String viewerId,
+    String preferredAction = 'view',
+    String? version,
+  }) async {
+    final data = await _put('file/viewerSession', data: {
+      'uri': uri,
+      'viewer_id': viewerId,
+      'preferred_action': preferredAction,
+      if (version != null) 'version': version,
+    });
+    if (data is Map) {
+      final src = data['wopi_src'];
+      if (src is String && src.isNotEmpty) return src;
+    }
     return null;
   }
 
