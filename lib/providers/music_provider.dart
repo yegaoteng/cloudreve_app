@@ -100,10 +100,25 @@ class MusicController extends Notifier<MusicState> {
         .listen((p) => state = state.copyWith(position: p)));
     _subs.add(_player.durationStream
         .listen((d) => state = state.copyWith(duration: d ?? Duration.zero)));
-    _subs.add(_player.playingStream
-        .listen((p) => state = state.copyWith(playing: p)));
+    _subs.add(_player.playingStream.listen((p) {
+      // 真正开始播放时立刻停掉加载转圈。
+      state = state.copyWith(
+        playing: p,
+        loading: p ? false : state.loading,
+      );
+    }));
+    // 已经缓冲了开头一部分就停转圈，不必等到整首加载完。
+    _subs.add(_player.bufferedPositionStream.listen((buffered) {
+      if (state.loading && state.hasSession && buffered > Duration.zero) {
+        state = state.copyWith(loading: false, clearError: true);
+      }
+    }));
     _subs.add(_player.processingStateStream.listen((s) {
       if (s == ProcessingState.completed) _onEnded();
+      // ready 表示已加载足够可播放，同样结束加载态。
+      if (s == ProcessingState.ready && state.loading && state.hasSession) {
+        state = state.copyWith(loading: false, clearError: true);
+      }
     }));
     // 播放中音源失效：processingState 回到 idle 时自动重连当前曲目。
     _subs.add(_player.processingStateStream.listen((s) {

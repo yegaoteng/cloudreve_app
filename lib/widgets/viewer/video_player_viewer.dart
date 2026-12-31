@@ -723,7 +723,7 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
           _buildVideoLayer(),
           _buildGestureLayer(),
           if (_loading)
-            PercentProgress(progress: _loadPercent),
+            PercentProgress(progress: _loadPercent, spinner: true),
           if (!_loading && _hasPlaybackError) _buildErrorView(),
           _buildGestureHud(),
           _buildCenterPlayButton(),
