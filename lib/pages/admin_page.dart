@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/i18n/app_localizations.dart';
 import '../core/network/api_exception.dart';
+import 'admin_edit_page.dart';
 import '../core/network/fixed_site.dart';
 import '../core/theme/app_colors.dart';
 import '../models/admin.dart';
@@ -37,6 +38,9 @@ class AdminSectionDef {
   final String? apiPath;
   final String? rowsKey;
 
+  /// 官方 upsert 接口的包装字段；非空表示该分区可新增/编辑全部属性。
+  final String? wrapKey;
+
   const AdminSectionDef({
     required this.section,
     required this.label,
@@ -44,6 +48,7 @@ class AdminSectionDef {
     required this.group,
     this.apiPath,
     this.rowsKey,
+    this.wrapKey,
   });
 }
 
@@ -61,6 +66,7 @@ const List<AdminSectionDef> _sections = [
     group: '管理',
     apiPath: 'user',
     rowsKey: 'users',
+    wrapKey: 'user',
   ),
   AdminSectionDef(
     section: AdminSection.groups,
@@ -69,6 +75,7 @@ const List<AdminSectionDef> _sections = [
     group: '管理',
     apiPath: 'group',
     rowsKey: 'groups',
+    wrapKey: 'group',
   ),
   AdminSectionDef(
     section: AdminSection.policies,
@@ -77,6 +84,7 @@ const List<AdminSectionDef> _sections = [
     group: '管理',
     apiPath: 'policy',
     rowsKey: 'policies',
+    wrapKey: 'policy',
   ),
   AdminSectionDef(
     section: AdminSection.files,
@@ -85,6 +93,7 @@ const List<AdminSectionDef> _sections = [
     group: '管理',
     apiPath: 'file',
     rowsKey: 'files',
+    wrapKey: 'file',
   ),
   AdminSectionDef(
     section: AdminSection.entities,
@@ -117,6 +126,7 @@ const List<AdminSectionDef> _sections = [
     group: '系统',
     apiPath: 'node',
     rowsKey: 'nodes',
+    wrapKey: 'node',
   ),
   AdminSectionDef(
     section: AdminSection.oauthClients,
@@ -125,6 +135,7 @@ const List<AdminSectionDef> _sections = [
     group: '系统',
     apiPath: 'oauthClient',
     rowsKey: 'clients',
+    wrapKey: 'client',
   ),
   AdminSectionDef(
     section: AdminSection.settings,
@@ -863,18 +874,50 @@ class _ListViewState extends ConsumerState<_ListView> {
     _load();
   }
 
-  /// 官方管理列表每行点开是编辑页；这里展示该行的完整属性（不丢字段）。
-  void _showRowDetail(Map<String, dynamic> row) {
+  /// 官方管理列表每行点开是编辑页：全部属性可修改。
+  Future<void> _showRowDetail(Map<String, dynamic> row) async {
+    if (widget.def.wrapKey == null) {
+      return _showReadOnlyDetail(row);
+    }
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => AdminEditPage(
+          title: widget.def.label,
+          apiPath: widget.def.apiPath!,
+          wrapKey: widget.def.wrapKey ?? 'policy',
+          initial: row,
+        ),
+      ),
+    );
+    if (changed == true) _load();
+  }
+
+  /// 新增条目（如存储策略），表单字段与官方编辑页一致。
+  Future<void> _create() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => AdminEditPage(
+          title: widget.def.label,
+          apiPath: widget.def.apiPath!,
+          wrapKey: widget.def.wrapKey!,
+        ),
+      ),
+    );
+    if (changed == true) _load();
+  }
+
+  /// 不提供 upsert 接口的分区（文件 Blob / 分享 / 任务）：展示全部属性。
+  void _showReadOnlyDetail(Map<String, dynamic> row) {
     final l10n = AppLocalizations.of(context);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) => DraggableScrollableSheet(
+      builder: (_) => DraggableScrollableSheet(
         initialChildSize: 0.7,
         minChildSize: 0.4,
         maxChildSize: 0.95,
         expand: false,
-        builder: (_, scrollController) => Material(
+        builder: (__, scrollController) => Material(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
           child: Column(
             children: [
@@ -962,10 +1005,21 @@ class _ListViewState extends ConsumerState<_ListView> {
           ),
         _AdminPaper(
           title: '${widget.def.label}${result?.pagination.totalItems != null ? ' (${result!.pagination.totalItems})' : ''}',
-          trailing: IconButton(
-            tooltip: l10n.t('刷新'),
-            icon: const Icon(Icons.refresh, size: 18),
-            onPressed: _loading ? null : _load,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.def.wrapKey != null)
+                IconButton(
+                  tooltip: l10n.t('新增'),
+                  icon: const Icon(Icons.add, size: 18),
+                  onPressed: _create,
+                ),
+              IconButton(
+                tooltip: l10n.t('刷新'),
+                icon: const Icon(Icons.refresh, size: 18),
+                onPressed: _loading ? null : _load,
+              ),
+            ],
           ),
           child: _loading && result == null
               ? _LoadingOrError(error: _error, onRetry: _load)

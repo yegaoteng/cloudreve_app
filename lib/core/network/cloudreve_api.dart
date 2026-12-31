@@ -837,6 +837,29 @@ class CloudreveApi {
         data is Map ? data.cast<String, dynamic>() : null, rowsKey);
   }
 
+  /// 管理面板条目详情（GET admin/{path}/{id}）。
+  Future<Map<String, dynamic>> adminGetDetail(
+      String path, String id) async {
+    final data = await _get('admin/$path/$id');
+    return data is Map ? data.cast<String, dynamic>() : {};
+  }
+
+  /// 管理面板新增 / 修改（PUT admin/{path}[/{id}]，body 用官方的包装字段）。
+  Future<void> adminUpsert(
+    String path, {
+    required String wrapKey,
+    required Map<String, dynamic> entity,
+    String? id,
+  }) async {
+    await _put('admin/$path${id != null && id.isNotEmpty ? '/$id' : ''}',
+        data: {wrapKey: entity});
+  }
+
+  /// 管理面板删除条目（DELETE admin/{path}/{id}）。
+  Future<void> adminDeleteEntry(String path, String id) async {
+    await _delete('admin/$path/$id');
+  }
+
   /// 读取参数设置（POST admin/settings）。
   Future<Map<String, String>> getAdminSettings(List<String> keys) async {
     final data = await _post('admin/settings', data: {'keys': keys});

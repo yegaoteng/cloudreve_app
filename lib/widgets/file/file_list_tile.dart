@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/cloudreve_api.dart';
 import '../../models/file_item.dart';
+import '../common/instant_ink.dart';
+import '../file/file_thumbnail.dart';
 import 'file_icon.dart';
 import 'file_item_icon.dart';
 import '../../core/i18n/app_localizations.dart';
 
-/// 文件列表行（列表视图）：左侧选择按钮 + 名称 + 大小。
+/// 文件列表行（列表视图）：左侧缩略图/选择按钮 + 名称 + 大小。
+///
+/// 与网格卡片一致：点一下选中，点两下打开预览，长按弹出选项菜单。
 class FileListTile extends StatelessWidget {
   final FileItem file;
   final bool isSelected;
@@ -13,8 +18,14 @@ class FileListTile extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback? onLongPress;
 
-  /// 是否处于多选状态：此时点击整行是切换选择，而不是打开。
+  /// 是否处于多选状态。
   final bool selectionMode;
+
+  /// 是否显示缩略图（视图设置）。
+  final bool showThumb;
+
+  /// 缩略图所需的 api；分享页传入带鉴权的实例。
+  final CloudreveApi? api;
 
   /// 右侧是否显示「进入」箭头（分享页使用）。
   final bool showChevron;
@@ -27,30 +38,40 @@ class FileListTile extends StatelessWidget {
     required this.onOpen,
     this.onLongPress,
     this.selectionMode = false,
+    this.showThumb = true,
+    this.api,
     this.showChevron = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      leading: IconButton(
-        tooltip: tr('选择'),
-        icon: isSelected
-            ? const SelectionCheck(size: 22)
-            : FileItemIcon(file: file, size: 28),
-        onPressed: onSelect,
-      ),
-      title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(file.isFolder ? tr('文件夹') : formatSize(file.size)),
-      selected: isSelected,
-      selectedTileColor: scheme.primary.withAlpha(46),
-      trailing: showChevron && !selectionMode
-          ? Icon(Icons.chevron_right,
-              size: 18, color: Theme.of(context).colorScheme.outline)
-          : null,
-      onTap: selectionMode ? onSelect : onOpen,
+    return InstantInk(
+      onTap: onSelect,
+      onDoubleTap: onOpen,
       onLongPress: onLongPress,
+      enableSplash: false,
+      child: ListTile(
+        leading: IconButton(
+          tooltip: tr('选择'),
+          icon: isSelected
+              ? const SelectionCheck(size: 22)
+              : (showThumb
+                  ? FileThumbnail(file: file, size: 28, api: api)
+                  : FileItemIcon(file: file, size: 28)),
+          onPressed: onSelect,
+        ),
+        title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(file.isFolder ? tr('文件夹') : formatSize(file.size)),
+        selected: isSelected,
+        selectedTileColor: scheme.primary.withAlpha(46),
+        trailing: showChevron && !selectionMode
+            ? Icon(Icons.chevron_right,
+                size: 18, color: Theme.of(context).colorScheme.outline)
+            : null,
+        // 点击交给外层 InstantInk，避免手势竞争导致双击失效。
+        onTap: null,
+      ),
     );
   }
 }

@@ -1,7 +1,7 @@
 name: "cloudreve_view"
 description: "Cloudreve v4 Flutter client"
 publish_to: 'none'
-version: 1.0.0-beta.8+9
+version: 1.0.0-beta.9+10
 
 environment:
   sdk: '>=3.4.3 <4.0.0'
@@ -33,6 +33,8 @@ dependencies:
   webview_flutter: 4.8.0
   # GitHub Release 的更新说明是 Markdown，直接在弹窗里渲染
   flutter_markdown: 0.7.7
+  # 顶部音乐播放器控制台（原生音频播放，不走网页）
+  just_audio: 0.9.42
 
 dev_dependencies:
   flutter_test:

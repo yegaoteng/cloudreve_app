@@ -164,8 +164,8 @@ class FileCard extends StatelessWidget {
                 child: InstantInk(
                   onTap: onSelect,
                   onLongPress: onLongPress ?? onSelect,
-                  onDoubleTap:
-                      selectionMode ? null : () => _openFromCard(context),
+                  // 多选态同样保留双击：第一次点击选中，第二次点击打开预览。
+                  onDoubleTap: () => _openFromCard(context),
                   // 文件卡片打开会触发 Hero，源卡片可能很快被替换；
                   // 不挂 InkFeature，避免 Material 带着活动 ticker 被销毁。
                   enableSplash: false,

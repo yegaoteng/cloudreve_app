@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -12,9 +10,8 @@ import 'package:flutter/material.dart';
 /// 这里把水波纹改成监听 PointerDown 后直接画到最近的 [Material] 上。
 /// 点击 / 双击 / 长按在 [Listener] 层自行识别（[GestureDetector] 只保留长按）：
 /// - 双击窗口放宽到 450ms，比系统默认的 300ms 更适合手指操作；
-/// - 第一次点击先挂起，确认不是双击后才派发 [onTap]。
-///   这样「单击选中、双击打开」的卡片不会因为第一次点击立刻进入多选态，
-///   导致父组件把 [onDoubleTap] 置空、双击永远打不开预览。
+/// - 第一次点击立刻派发 [onTap]（选中），同时保留双击判定，
+///   因此「点一下选中、点两下预览」两条路径互不干扰。
 class InstantInk extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -63,8 +60,7 @@ class _InstantInkState extends State<InstantInk> {
   bool _dragged = false;
   bool _longPressed = false;
 
-  /// 挂起的单击：等双击窗口过去才派发。
-  Timer? _pendingTap;
+  /// 上一次点击，用于判断双击（即便第一次点击已进入多选态也保留）。
   _TapInfo? _lastTap;
 
   @override
@@ -75,7 +71,6 @@ class _InstantInkState extends State<InstantInk> {
       onPointerUp: _handlePointerUp,
       onPointerCancel: (_) {
         _cancelSplash();
-        _cancelPendingTap();
         _lastTap = null;
       },
       child: GestureDetector(
@@ -89,7 +84,6 @@ class _InstantInkState extends State<InstantInk> {
 
   void _handleLongPress() {
     _longPressed = true;
-    _cancelPendingTap();
     _lastTap = null;
     if (widget.enableFeedback) {
       Feedback.forLongPress(context);
@@ -99,7 +93,6 @@ class _InstantInkState extends State<InstantInk> {
 
   @override
   void dispose() {
-    _cancelPendingTap();
     _cancelSplash();
     super.dispose();
   }
@@ -132,7 +125,6 @@ class _InstantInkState extends State<InstantInk> {
     if ((event.position - down).distance <= kTouchSlop) return;
     _downPosition = null;
     _dragged = true;
-    _cancelPendingTap();
     _lastTap = null;
     _cancelSplash();
   }
@@ -141,9 +133,8 @@ class _InstantInkState extends State<InstantInk> {
     _confirmSplash();
     if (_dragged || _longPressed) return;
 
-    // 没有双击回调时立即派发单击（例如多选状态下的卡片）。
+    // 没有双击回调时立即派发单击。
     if (widget.onDoubleTap == null) {
-      _cancelPendingTap();
       _lastTap = null;
       widget.onTap?.call();
       return;
@@ -154,24 +145,14 @@ class _InstantInkState extends State<InstantInk> {
     if (last != null &&
         now.difference(last.time) <= _doubleTapWindow &&
         (event.position - last.position).distance <= _doubleTapSlop) {
-      // 第二次点击：取消挂起的单击，直接打开。
-      _cancelPendingTap();
+      // 第二次点击：直接打开（上层会清掉第一次点击产生的选中态）。
       _lastTap = null;
       widget.onDoubleTap!.call();
       return;
     }
 
     _lastTap = _TapInfo(now, event.position);
-    _pendingTap = Timer(_doubleTapWindow, () {
-      _pendingTap = null;
-      _lastTap = null;
-      if (mounted) widget.onTap?.call();
-    });
-  }
-
-  void _cancelPendingTap() {
-    _pendingTap?.cancel();
-    _pendingTap = null;
+    widget.onTap?.call();
   }
 
   void _confirmSplash() {

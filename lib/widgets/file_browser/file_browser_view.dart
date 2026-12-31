@@ -101,6 +101,8 @@ class FileBrowserView extends StatelessWidget {
             showChevron: showChevron,
             onSelect: () => onSelect(file),
             onOpen: () => onOpen(file),
+            showThumb: showThumbnails,
+            api: api,
             onLongPress:
                 onLongPress == null ? null : () => onLongPress!(file),
           );

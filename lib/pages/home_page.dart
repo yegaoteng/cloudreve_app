@@ -10,6 +10,7 @@ import '../core/network/cloudreve_api.dart';
 import '../core/network/fixed_site.dart';
 import '../core/theme/app_colors.dart';
 import '../models/file_item.dart';
+import '../models/viewer.dart';
 import '../models/site.dart';
 import '../providers/api_provider.dart';
 import '../providers/auth_provider.dart';
@@ -39,6 +40,10 @@ import '../widgets/sheet/share_create_sheet.dart';
 import '../widgets/viewer/image_viewer.dart';
 import '../widgets/viewer/video_player_viewer.dart';
 import '../widgets/viewer/viewer_opener.dart';
+import '../widgets/music/music_player_panel.dart';
+import '../providers/music_provider.dart';
+import '../providers/explorer_config_provider.dart';
+import '../widgets/popup/file_context_menu.dart';
 import '../widgets/sheet/file_properties_sheet.dart';
 import 'admin_page.dart';
 import 'downloads_page.dart';
@@ -305,6 +310,8 @@ class _HomePageState extends ConsumerState<HomePage> {
   void _clearSelection() => _browseCtrl.clearSelection();
 
   void _open(FileItem file, {Rect? cardRect}) {
+    // cardRect 来自网格卡片的双击；第一次点击产生的选中态在这里清掉。
+    if (cardRect != null) _clearSelection();
     if (file.isShareShortcut) {
       _openShareShortcut(file);
       return;
@@ -317,17 +324,140 @@ class _HomePageState extends ConsumerState<HomePage> {
       _openVideoPlayer(file, cardRect: cardRect);
     } else {
       // 其余类型按站点配置的文件应用（viewer）打开，覆盖原版能预览的全部格式。
-      openWithViewers(context, ref, file);
+      openWithViewers(context, ref, file, siblings: _currentFiles());
     }
   }
 
-  /// 长按 → 原版风格的「详情 / 属性」面板。
-  void _openProperties(FileItem file) {
-    showFileProperties(
+  /// 长按 → 原版右键菜单的选项（不是属性面板）。
+  void _openContextMenu(FileItem file) {
+    showFileContextMenu(
       context,
       file: file,
-      onSelect: () => _toggleSelect(file),
+      hasSelection: _browse.selectedPaths.isNotEmpty,
+      onAction: (action) => _handleContextAction(file, action),
     );
+  }
+
+  /// 让某个文件成为唯一选中项，再复用已有的批量动作。
+  void _selectOnly(FileItem file) {
+    _clearSelection();
+    _toggleSelect(file);
+  }
+
+  /// 官方 "打开方式"（ignorePreference=true）：总是弹出 viewer 选择。
+  Future<void> _openWith(FileItem file) async {
+    final config = ref.read(explorerConfigProvider).valueOrNull;
+    final options =
+        viewersForExtension(config, fileExtension(file.name));
+    final viewer = await showModalBottomSheet<SiteViewer>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(tr('打开方式'),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w600)),
+              ),
+            ),
+            ...options.map((v) => ListTile(
+                  leading: const Icon(Icons.open_in_new_outlined),
+                  title: Text(v.displayName.isEmpty ? v.id : v.displayName),
+                  onTap: () => Navigator.of(sheet).pop(v),
+                )),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (viewer == null || !mounted) return;
+    if (viewer.id == BuiltInViewers.music) {
+      final playlist = _currentFiles()
+          .where((f) => viewer.exts.contains(fileExtension(f.name)))
+          .toList();
+      if (!playlist.any((f) => f.path == file.path)) playlist.add(file);
+      final index = playlist.indexWhere((f) => f.path == file.path);
+      await ref
+          .read(musicProvider.notifier)
+          .play(playlist, index < 0 ? 0 : index);
+      if (mounted) await showMusicPlayerPanel(context);
+      return;
+    }
+    await launchViewer(context, viewer: viewer, file: file);
+  }
+
+  Future<void> _copySourceLink(FileItem file) async {
+    try {
+      final url = await ref.read(apiProvider).getFileSourceUrl(file.path);
+      if (url == null) {
+        _toast(tr('获取下载链接失败'));
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: url));
+      _toast(tr('已复制链接'));
+    } catch (e) {
+      _toast(tr('获取源链接失败：{error}', args: {'error': '$e'}));
+    }
+  }
+
+  void _handleContextAction(FileItem file, FileContextAction action) {
+    switch (action) {
+      case FileContextAction.open:
+        _clearSelection();
+        _open(file);
+        break;
+      case FileContextAction.openWith:
+        _openWith(file);
+        break;
+      case FileContextAction.enter:
+        if (file.isFolder) _enter(file);
+        break;
+      case FileContextAction.download:
+        _selectOnly(file);
+        _enqueueDownloads();
+        break;
+      case FileContextAction.share:
+        _showCreateShare(file);
+        break;
+      case FileContextAction.rename:
+        _selectOnly(file);
+        _renameSelected();
+        break;
+      case FileContextAction.delete:
+        _selectOnly(file);
+        _deleteSelected();
+        break;
+      case FileContextAction.viewDetails:
+        showFileProperties(context, file: file,
+            onSelect: () => _toggleSelect(file));
+        break;
+      case FileContextAction.getSourceLink:
+        _copySourceLink(file);
+        break;
+      case FileContextAction.refresh:
+        _refresh();
+        break;
+      case FileContextAction.newFolder:
+        _createFolder();
+        break;
+      case FileContextAction.uploadFiles:
+        _pickAndUpload();
+        break;
+      case FileContextAction.openParentFolder:
+        _goUp();
+        break;
+      case FileContextAction.goToSharedLink:
+        _open(file);
+        break;
+      default:
+        _toast(tr('功能暂未实现：{action}',
+            args: {'action': fileContextActionLabel(action)}));
+        break;
+    }
   }
 
   /// 打开「收藏的分享链接」：真实地址在 metadata 里，打开的是分享页，
@@ -905,6 +1035,13 @@ class _HomePageState extends ConsumerState<HomePage> {
                       ),
                     ),
                     AppBarIconButton(
+                      icon: ref.watch(musicProvider).playing
+                          ? Icons.music_note
+                          : Icons.music_note_outlined,
+                      tooltip: l10n.t('音乐播放器'),
+                      onPressed: () => showMusicPlayerPanel(context),
+                    ),
+                    AppBarIconButton(
                       key: _searchKey,
                       icon: Icons.search,
                       tooltip: l10n.t('搜索'),
@@ -1105,7 +1242,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       showThumbnails: browse.thumbnails,
       selectedPaths: browse.selectedPaths,
       onOpen: _open,
-      onLongPress: _openProperties,
+      onLongPress: _openContextMenu,
       onOpenWithRect: (file, rect) => _open(file, cardRect: rect),
       heroScope: _bodyTransitionKey,
       onSelect: _toggleSelect,

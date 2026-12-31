@@ -6,6 +6,8 @@ import '../../core/navigation/app_page_route.dart';
 import '../../models/file_item.dart';
 import '../../models/viewer.dart';
 import '../../providers/explorer_config_provider.dart';
+import '../../providers/music_provider.dart';
+import '../../widgets/music/music_player_panel.dart';
 import 'image_viewer.dart';
 import 'video_player_viewer.dart';
 import 'web_file_viewer.dart';
@@ -170,8 +172,9 @@ Future<void> launchViewer(
 Future<void> openWithViewers(
   BuildContext context,
   WidgetRef ref,
-  FileItem file,
-) async {
+  FileItem file, {
+  List<FileItem> siblings = const [],
+}) async {
   final l10n = AppLocalizations.of(context);
   final ext = fileExtension(file.name);
   final config = ref.read(explorerConfigProvider).valueOrNull;
@@ -186,6 +189,20 @@ Future<void> openWithViewers(
     return;
   }
   if (!context.mounted) return;
+
+  // 官方 music viewer：整个目录里同一扩展名的文件组成播放列表，
+  // 由顶部音乐播放器控制台播放，不打开网页。
+  if (viewer.id == BuiltInViewers.music) {
+    final playlist = siblings
+        .where((f) => viewer.exts.contains(fileExtension(f.name)))
+        .toList();
+    if (!playlist.any((f) => f.path == file.path)) playlist.add(file);
+    final index = playlist.indexWhere((f) => f.path == file.path);
+    await ref.read(musicProvider.notifier).play(playlist, index < 0 ? 0 : index);
+    if (context.mounted) await showMusicPlayerPanel(context);
+    return;
+  }
+
   if (viewer.maxSize != null && file.size > viewer.maxSize!) {
     // 官方对超大文件只提示警告，不阻止打开。
     ScaffoldMessenger.of(context).showSnackBar(
