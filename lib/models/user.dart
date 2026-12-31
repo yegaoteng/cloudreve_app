@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// 用户组信息。
 class UserGroup {
   final String id;
