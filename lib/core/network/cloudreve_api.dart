@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../models/admin.dart';
 import '../../models/file_item.dart';
 import '../../models/share.dart';
 import '../../models/site.dart';
@@ -291,6 +292,31 @@ class CloudreveApi {
           e.response?.statusCode == 401 &&
           await _tryRefresh()) {
         return _put(path, data: data, retryOnUnauthorized: false);
+      }
+      _logError(path, e);
+      throw toApiException(e);
+    } catch (e) {
+      _logError(path, e);
+      throw toApiException(e);
+    }
+  }
+
+  Future<dynamic> _patch(
+    String path, {
+    Object? data,
+    bool retryOnUnauthorized = true,
+  }) async {
+    if (retryOnUnauthorized) {
+      await _ensureFreshToken();
+    }
+    try {
+      final resp = await dio.patch<dynamic>(_url(path), data: data);
+      return _unwrap(resp);
+    } on DioException catch (e) {
+      if (retryOnUnauthorized &&
+          e.response?.statusCode == 401 &&
+          await _tryRefresh()) {
+        return _patch(path, data: data, retryOnUnauthorized: false);
       }
       _logError(path, e);
       throw toApiException(e);
@@ -704,6 +730,62 @@ class CloudreveApi {
     required String uri,
   }) async {
     await _delete('file/upload', data: {'id': id, 'uri': uri});
+  }
+
+  // ---------- 管理面板（路径与官方前端 src/api/api.ts 保持一致） ----------
+
+  /// 面板首页概览；[generate] 为 true 时让服务端重新计算趋势图数据。
+  Future<AdminSummary> getAdminSummary({bool generate = false}) async {
+    final data = await _get('admin/summary',
+        queryParameters: {'generate': generate});
+    return AdminSummary.fromJson(
+        data is Map ? data.cast<String, dynamic>() : null);
+  }
+
+  /// 队列运行指标。
+  Future<List<QueueMetric>> getQueueMetrics() async {
+    final data = await _get('admin/queue/metrics');
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => QueueMetric.fromJson(e.cast<String, dynamic>()))
+          .toList();
+    }
+    return const [];
+  }
+
+  /// 通用管理列表（用户 / 用户组 / 存储策略 / 文件 / Blob / 分享 / 任务 /
+  /// 节点 / OAuth 应用）：POST admin/{path}，body 为 AdminListService。
+  Future<AdminListResult> adminList(
+    String path, {
+    required String rowsKey,
+    int page = 1,
+    int pageSize = 20,
+    String orderBy = '',
+    String orderDirection = '',
+  }) async {
+    final data = await _post('admin/$path', data: {
+      'page': page,
+      'page_size': pageSize,
+      'order_by': orderBy,
+      'order_direction': orderDirection,
+    });
+    return AdminListResult.fromJson(
+        data is Map ? data.cast<String, dynamic>() : null, rowsKey);
+  }
+
+  /// 读取参数设置（POST admin/settings）。
+  Future<Map<String, String>> getAdminSettings(List<String> keys) async {
+    final data = await _post('admin/settings', data: {'keys': keys});
+    if (data is Map) {
+      return data.map((k, v) => MapEntry('$k', '$v'));
+    }
+    return const {};
+  }
+
+  /// 保存参数设置（PATCH admin/settings）。
+  Future<void> setAdminSettings(Map<String, String> settings) async {
+    await _patch('admin/settings', data: {'settings': settings});
   }
 
   /// 通知 Cloudreve OneDrive 文件已完成上传。

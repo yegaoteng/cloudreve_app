@@ -71,6 +71,12 @@ class UserMenuPopup extends StatelessWidget {
               ),
             ),
             Divider(height: 1, color: context.appColors.border),
+            // 与官方前端一致：仅当用户组权限位 is_admin 开启时显示仪表盘入口。
+            if (user?.isAdmin ?? false)
+              PopupItem(
+                  icon: Icons.admin_panel_settings_outlined,
+                  label: tr('管理面板'),
+                  onTap: () => onAction(UserMenuAction.managePanel)),
             PopupItem(
                 icon: Icons.logout,
                 label: tr('退出登录'),

@@ -51,6 +51,19 @@ class User {
     this.group,
   });
 
+  /// 是否为管理员：与官方前端一致，把 `group.permission` 当 base64 编码的
+  /// boolset，第 0 位（GroupPermission.is_admin）为 1 即管理员。
+  bool get isAdmin {
+    final permission = group?.permission;
+    if (permission == null || permission.isEmpty) return false;
+    try {
+      final bytes = base64Decode(permission);
+      return bytes.isNotEmpty && (bytes[0] & 0x01) != 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
   factory User.fromJson(Map<String, dynamic> json) => User(
         id: json['id'] as String,
         email: json['email'] as String,

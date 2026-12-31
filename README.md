@@ -15,6 +15,7 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 - 邮箱密码登录，自动识别并完成登录验证码
 - 支持 Cloudflare Turnstile 人机验证（站点开启时自动显示 widget，令牌随登录请求提交）
 - 自动同步站点 logo、主题色和用户头像
+- 管理员用户菜单显示「管理面板」：原版仪表盘风格（左侧导航 + 卡片式内容），包含面板首页、用户 / 用户组 / 存储策略 / 文件 / 文件 Blob / 分享 / 后台任务 / 节点 / OAuth 应用列表，以及参数设置（读取与保存）
 
 ### 文件管理
 
@@ -72,3 +73,10 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 - push / 手动运行时自动创建或更新 `v<版本>` Release 并上传 APK；手工发布 Release 时则把 APK 追加到该 Release。
 - 正式签名可选：在仓库 Secrets 配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，未配置时回退 debug 签名。
 - 应用内「检查更新」已指向 `yegaoteng/cloudreve_app` 的 Releases。
+
+## 管理面板说明
+
+- 入口判定与官方前端一致：`group.permission` 是 base64 编码的 boolset，第 0 位 `is_admin` 为 1 时，右上角用户菜单出现「管理面板」。
+- 接口路径、字段与分组名称对照官方前端 `src/api/api.ts`、`src/api/dashboard.ts`、`public/locales/zh-CN/dashboard.json` 与后端 `routers/router.go` 的 `admin` 路由组，均走 `/api/v4/admin/...` 并携带登录 JWT。
+- 网格文件卡片沿用原版 Web 交互：单击选中、双击打开预览。双击窗口放宽到 450ms，且首次单击会等双击判定结束再选中，避免第一次点击立刻进入多选态导致双击失效。
+- 参数设置只开放常用键（站点信息 / 用户会话 / 验证码），修改后以 `PATCH /admin/settings` 提交差异项；其余高级设置仍请在 Web 端仪表盘操作。

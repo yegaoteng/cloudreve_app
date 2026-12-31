@@ -39,6 +39,7 @@ import '../widgets/sheet/file_info_sheet.dart';
 import '../widgets/sheet/share_create_sheet.dart';
 import '../widgets/viewer/image_viewer.dart';
 import '../widgets/viewer/video_player_viewer.dart';
+import 'admin_page.dart';
 import 'downloads_page.dart';
 import 'my_shares_page.dart';
 import 'settings_hub_page.dart';
@@ -471,6 +472,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         }
         break;
       case UserMenuAction.managePanel:
+        Navigator.of(context).push(
+          appPageRoute(builder: (_) => const AdminPage()),
+        );
+        break;
       case UserMenuAction.settings:
       case UserMenuAction.profile:
         _toast(tr('功能暂未实现'));
