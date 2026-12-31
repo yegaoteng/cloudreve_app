@@ -15,7 +15,6 @@ import '../widgets/settings/language_setting_row.dart';
 import '../widgets/settings/segmented_slider.dart';
 import '../widgets/settings/theme_setting_row.dart';
 import '../widgets/settings/update_settings_row.dart';
-import 'about_page.dart';
 import 'downloads_page.dart';
 import 'settings_page.dart';
 
@@ -130,21 +129,6 @@ class SettingsHubPage extends ConsumerWidget {
             children: [
               UpdateCheckRow(onOpenDownloads: () => _openDownloads(context)),
               const UpdateIntervalRow(),
-            ],
-          ),
-          const SizedBox(height: 20),
-          SectionTitle.settings(l10n.t('关于')),
-          SettingsCard(
-            children: [
-              SettingsTile(
-                icon: Icons.info_outline,
-                title: l10n.t('关于 Cloudreve'),
-                subtitle: l10n.t('版本、开源仓库与致谢'),
-                trailing: const SettingsChevron(),
-                onTap: () => Navigator.of(context).push(
-                  appPageRoute(builder: (_) => const AboutPage()),
-                ),
-              ),
             ],
           ),
         ],

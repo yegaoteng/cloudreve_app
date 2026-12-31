@@ -107,3 +107,15 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 
 - 视频加载改为「一直转的圈 + 中间百分比文字」，图片保留带进度的圆弧。
 - 音乐：只要已缓冲开头一部分（`bufferedPosition > 0`）、播放器进入 `ready` 或开始播放，加载转圈立即停止并显示播放/暂停按钮，不再等整首或 `play()` 返回。
+
+## beta.12 服务端离线下载、直链与布局
+
+- **新建离线下载**：右上角「+」新增入口，弹窗里一行一个 URL / 磁力链，提交官方 `POST /workflow/download`，目标目录为当前文件夹 URI。
+- **布局读取服务端用户数据**：目录列表响应里的 `view`（官方 ExplorerView：`view` / `thumbnail` / `page_size`）会应用到「我的文件」布局；本地切换视图、缩略图、分页、排序时通过 `PATCH /file/view` 同步回服务端。
+- **永久直链**：复制直链 / 获取源链接改用官方 `PUT /file/source`，得到 `/f/{id}/{name}` 形式的永久直链，不再是带 `sign` 的临时内容地址。
+- **后台容量简便配置**：用户 / 用户组的容量字段按 MB / GB / TB 填写，保存时自动换算回字节；单位切换会保持实际容量不变。
+- **缩略图缓存**：专用 CacheManager（180 天、2000 个对象），缩略图直链过期前复用磁盘缓存。
+- **更新代理**：检查更新（GitHub API / Atom）经 `https://gh-proxy.com/`，安装包下载经 `https://v4.gh-proxy.com/`。
+- 设置中心移除「关于」分区。
+- 图片预览单击进入沉浸式全屏（隐藏状态栏与控件，再点退出），双指缩放沿用 InteractiveViewer。
+- 应用与启动图标更换为圆形浅色云盘图标（官方 Cloudreve logo 加浅色圆底）。注：用户指定的 1yunpan 图标地址在构建环境不可下载，故以同风格官方 logo 合成；把 PNG 放进 `assets/icon/cloudreve_1024.png` 即可替换。

@@ -23,15 +23,31 @@ class UpdateService {
 
   static const String _userAgent = 'Cloudreve-App';
 
+  /// 更新检查走 gh-proxy.com 的 GitHub API / Atom 代理。
+  static const String _checkProxy = 'https://gh-proxy.com/';
+
+  /// 安装包下载走 v4.gh-proxy.com 的 Release 资产代理。
+  static const String _downloadProxy = 'https://v4.gh-proxy.com/';
+
+  /// 把 GitHub 资产地址改写成下载代理地址（已代理过则不重复）。
+  static String proxyDownloadUrl(String url) {
+    if (url.startsWith(_downloadProxy)) return url;
+    if (url.startsWith('https://github.com/') ||
+        url.startsWith('https://raw.githubusercontent.com/')) {
+      return '$_downloadProxy$url';
+    }
+    return url;
+  }
+
   /// 更新说明展示上限，避免超长发布说明撑爆弹窗。
   static const int maxNotesLength = 4000;
 
   final Dio dio;
   final String repo;
 
-  String get _apiUrl =>
+  String get _apiUrl => _checkProxy +
       'https://api.github.com/repos/$repo/releases?per_page=20';
-  String get _atomUrl => 'https://github.com/$repo/releases.atom';
+  String get _atomUrl => _checkProxy + 'https://github.com/$repo/releases.atom';
 
   /// 最新发布；没有任何发布或两个数据源都失败时返回 null。
   Future<AppRelease?> fetchLatest() async {
@@ -127,9 +143,10 @@ class UpdateService {
     return result;
   }
 
-  String _assetUrl(String tag, String name) =>
-      'https://github.com/$repo/releases/download/'
-      '${Uri.encodeComponent(tag)}/$name';
+  String _assetUrl(String tag, String name) => proxyDownloadUrl(
+        'https://github.com/$repo/releases/download/'
+        '${Uri.encodeComponent(tag)}/$name',
+      );
 
   List<String> _apkAssetNameCandidates(String tag) {
     final names = <String>['cloudreve-$tag.apk'];
@@ -196,14 +213,16 @@ class UpdateService {
       int? size;
       final asset = _pickApkAsset(item['assets'], version);
       if (asset != null) {
-        downloadUrl = asset['browser_download_url'] as String?;
+        final rawUrl = asset['browser_download_url'] as String?;
+        downloadUrl = rawUrl == null ? null : proxyDownloadUrl(rawUrl);
         size = (asset['size'] as num?)?.toInt();
       }
       String? ipaUrl;
       int? ipaSize;
       final ipa = _pickIpaAsset(item['assets'], version);
       if (ipa != null) {
-        ipaUrl = ipa['browser_download_url'] as String?;
+        final rawIpa = ipa['browser_download_url'] as String?;
+        ipaUrl = rawIpa == null ? null : proxyDownloadUrl(rawIpa);
         ipaSize = (ipa['size'] as num?)?.toInt();
       }
 

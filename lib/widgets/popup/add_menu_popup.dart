@@ -39,6 +39,11 @@ class AddMenuPopup extends StatelessWidget {
                 icon: Icons.create_new_folder_outlined,
                 label: tr('新建文件夹'),
                 onTap: () => onAction(AddMenuAction.createFolder)),
+            Divider(height: 1, color: context.appColors.border),
+            PopupItem(
+                icon: Icons.cloud_download_outlined,
+                label: tr('新建离线下载'),
+                onTap: () => onAction(AddMenuAction.offlineDownload)),
           ],
         ),
       ),

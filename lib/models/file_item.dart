@@ -82,7 +82,10 @@ class DirectoryListing {
   final List<FileItem> files;
   final FileItem? parent;
 
-  const DirectoryListing({required this.files, this.parent});
+  /// 服务端保存的用户视图设置（官方 ExplorerView）。
+  final Map<String, dynamic>? view;
+
+  const DirectoryListing({required this.files, this.parent, this.view});
 
   factory DirectoryListing.fromJson(Map<String, dynamic> json) {
     final files = (json['files'] as List<dynamic>? ?? [])
@@ -91,6 +94,9 @@ class DirectoryListing {
     final parent = json['parent'] == null
         ? null
         : FileItem.fromJson(json['parent'] as Map<String, dynamic>);
-    return DirectoryListing(files: files, parent: parent);
+    final view = json['view'] is Map
+        ? (json['view'] as Map).cast<String, dynamic>()
+        : null;
+    return DirectoryListing(files: files, parent: parent, view: view);
   }
 }

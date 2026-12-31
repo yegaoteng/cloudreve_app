@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +16,15 @@ import 'file_item_icon.dart';
 class FileThumbnail extends ConsumerWidget {
   /// 分享页自定义 API 的缩略图 URL 内存缓存，避免每次 build 都重新请求直链。
   static final Map<String, Future<String?>> _thumbnailUrlCache = {};
+
+  /// 缩略图专用磁盘缓存：有效期更长、对象数更多，避免反复拉取临时直链。
+  static final CacheManager thumbnailCacheManager = CacheManager(
+    Config(
+      'cloudreveThumbs',
+      stalePeriod: const Duration(days: 180),
+      maxNrOfCacheObjects: 2000,
+    ),
+  );
 
   final FileItem file;
   final double size;
@@ -74,6 +84,7 @@ class FileThumbnail extends ConsumerWidget {
   Widget _buildImage(BuildContext context, String url) {
     final img = CachedNetworkImage(
       imageUrl: url,
+      cacheManager: thumbnailCacheManager,
       fit: BoxFit.cover,
       placeholder: (_, __) => _SkeletonBox(size: size, fill: fill),
       errorWidget: (_, __, ___) => _icon(context),

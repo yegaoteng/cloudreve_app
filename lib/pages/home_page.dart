@@ -46,6 +46,7 @@ import '../widgets/music/music_player_panel.dart';
 import '../providers/music_provider.dart';
 import '../providers/explorer_config_provider.dart';
 import '../widgets/popup/file_context_menu.dart';
+import '../widgets/popup/remote_download_dialog.dart';
 import '../widgets/sheet/file_properties_sheet.dart';
 import 'admin_page.dart';
 import 'downloads_page.dart';
@@ -392,15 +393,20 @@ class _HomePageState extends ConsumerState<HomePage> {
     await launchViewer(context, viewer: viewer, file: file);
   }
 
+  /// 复制永久直链：官方 PUT /file/source 返回 `/f/{id}/{name}`，
+  /// 而 POST /file/url 给的是带 sign 的临时签名链接。
   Future<void> _copySourceLink(FileItem file) async {
     try {
-      final url = await ref.read(apiProvider).getFileSourceUrl(file.path);
-      if (url == null) {
+      final links = await ref
+          .read(apiProvider)
+          .getPermanentDirectLinks([file.path]);
+      final url = links.isNotEmpty ? '${links.first['url'] ?? ''}' : '';
+      if (url.isEmpty) {
         _toast(tr('获取下载链接失败'));
         return;
       }
       await Clipboard.setData(ClipboardData(text: url));
-      _toast(tr('已复制链接'));
+      _toast(tr('已复制永久直链'));
     } catch (e) {
       _toast(tr('获取源链接失败：{error}', args: {'error': '$e'}));
     }
@@ -633,6 +639,8 @@ class _HomePageState extends ConsumerState<HomePage> {
           _pickAndUpload();
         } else if (action == AddMenuAction.createFolder) {
           _createFolder();
+        } else if (action == AddMenuAction.offlineDownload) {
+          _createRemoteDownload();
         } else {
           _toast(tr('功能暂未实现'));
         }
@@ -678,6 +686,48 @@ class _HomePageState extends ConsumerState<HomePage> {
         _toast(tr('创建文件夹失败：{error}', args: {'error': '$e'}));
       }
     }
+  }
+
+  /// 在「+」菜单里新建服务端离线下载任务。
+  Future<void> _createRemoteDownload() async {
+    if (_category != null || _isSearchActive || _sharedWithMe) {
+      _toast(tr('请在普通文件夹中创建'));
+      return;
+    }
+    final urls = await showRemoteDownloadDialog(context);
+    if (urls == null || urls.isEmpty || !mounted) return;
+    try {
+      await ref.read(apiProvider).createRemoteDownload(
+            src: urls,
+            dst: pathToUri(_path),
+          );
+      if (!mounted) return;
+      _toast(tr('离线下载任务已创建'));
+      _refresh();
+    } catch (e) {
+      if (mounted) {
+        _toast(tr('创建离线下载失败：{error}', args: {'error': '$e'}));
+      }
+    }
+  }
+
+  /// 视图设置改了之后同步回服务端（官方 PATCH /file/view）。
+  void _syncViewToServer() {
+    if (_category != null || _isSearchActive || _sharedWithMe) return;
+    final browse = _browse;
+    final sort = _sort();
+    final view = <String, dynamic>{
+      'view': browse.viewMode,
+      'thumbnail': browse.thumbnails,
+      'page_size': browse.pageSize,
+      if (sort != null) 'order': sort.orderBy,
+      if (sort != null) 'order_direction': sort.orderDirection,
+    };
+    // 同步失败不影响本地展示。
+    ref.read(apiProvider).patchViewSync(
+      uri: pathToUri(_path),
+      view: view,
+    ).catchError((_) {});
   }
 
   void _openSearch() {
@@ -732,9 +782,18 @@ class _HomePageState extends ConsumerState<HomePage> {
       viewMode: browse.viewMode,
       thumbnails: browse.thumbnails,
       pageSize: browse.pageSize,
-      onViewModeChanged: ctrl.setViewMode,
-      onThumbnailsChanged: ctrl.setThumbnails,
-      onPageSizeChanged: ctrl.setPageSize,
+      onViewModeChanged: (mode) {
+        ctrl.setViewMode(mode);
+        _syncViewToServer();
+      },
+      onThumbnailsChanged: (value) {
+        ctrl.setThumbnails(value);
+        _syncViewToServer();
+      },
+      onPageSizeChanged: (value) {
+        ctrl.setPageSize(value);
+        _syncViewToServer();
+      },
     );
   }
 
@@ -743,7 +802,10 @@ class _HomePageState extends ConsumerState<HomePage> {
       context,
       anchorKey: _sortButtonKey,
       selected: _browse.sortKey,
-      onSelected: _browseCtrl.setSortKey,
+      onSelected: (key) {
+        _browseCtrl.setSortKey(key);
+        _syncViewToServer();
+      },
     );
   }
 
@@ -1240,8 +1302,40 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
   }
 
+  /// 已应用过服务端视图设置的目录，避免每次刷新覆盖用户本地切换。
+  final Set<String> _serverViewAppliedFor = {};
+
   Widget _buildListing(DirectoryListing listing) {
     final browse = _browse;
+    // 「我的文件」布局读取服务端保存的用户视图数据（ExplorerView）。
+    final view = listing.view;
+    if (view != null &&
+        _category == null &&
+        !_isSearchActive &&
+        !_sharedWithMe &&
+        !_serverViewAppliedFor.contains(_path)) {
+      _serverViewAppliedFor.add(_path);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        var changed = false;
+        final v = view['view'];
+        if (v is String && (v == 'grid' || v == 'list') && v != _browse.viewMode) {
+          _browseCtrl.setViewMode(v);
+          changed = true;
+        }
+        final thumb = view['thumbnail'];
+        if (thumb is bool && thumb != _browse.thumbnails) {
+          _browseCtrl.setThumbnails(thumb);
+          changed = true;
+        }
+        final pageSize = view['page_size'];
+        if (pageSize is num && pageSize > 0 && pageSize.toInt() != _browse.pageSize) {
+          _browseCtrl.setPageSize(pageSize.toInt());
+          changed = true;
+        }
+        if (changed) setState(() {});
+      });
+    }
     return FileBrowserView(
       files: listing.files,
       viewMode: browse.viewMode,

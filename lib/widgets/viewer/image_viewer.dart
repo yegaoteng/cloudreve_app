@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:open_filex/open_filex.dart';
@@ -103,6 +104,9 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
   /// 是否锁定左右翻页：放大中，或正在双指操作。
   bool get _pageLocked => _zoomed || _activePointers > 1;
 
+  /// 单击图片进入沉浸式预览（隐藏系统栏与所有控件）。
+  bool _immersive = false;
+
   /// 底部缩略图条是否已显示；stage 模式下等路由动画完成。
   late bool _stripVisible = !widget.stageThumbnailStrip;
 
@@ -159,6 +163,9 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
 
   @override
   void dispose() {
+    if (_immersive) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _routeAnimation?.removeStatusListener(_handleRouteStatus);
     _controller.dispose();
     _thumbController.dispose();
@@ -218,6 +225,15 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
     );
   }
 
+  /// 单击图片：切换沉浸式全屏（再点一次退出）。
+  void _toggleImmersive() {
+    final next = !_immersive;
+    setState(() => _immersive = next);
+    SystemChrome.setEnabledSystemUIMode(
+      next ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
   void _handleZoomChanged(bool zoomed) {
     if (_zoomed == zoomed) return;
     setState(() => _zoomed = zoomed);
@@ -274,9 +290,15 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
                 localPath: widget.isLocal ? widget.localPaths[i] : null,
                 api: _api,
                 onZoomChanged: _handleZoomChanged,
+                onTapToggleImmersive: _toggleImmersive,
               ),
             ),
-            SafeArea(
+            IgnorePointer(
+              ignoring: _immersive,
+              child: AnimatedOpacity(
+                opacity: _immersive ? 0 : 1,
+                duration: const Duration(milliseconds: 180),
+                child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Row(
@@ -294,6 +316,8 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
                     _transparentBtn(
                         Icons.file_download_outlined, () => _download()),
                   ],
+                ),
+              ),
                 ),
               ),
             ),
@@ -319,7 +343,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
           (constraints.maxWidth - _thumbSize) / 2,
         );
         return AnimatedOpacity(
-          opacity: _stripVisible ? 1 : 0,
+          opacity: _stripVisible && !_immersive ? 1 : 0,
           duration:
               _stripVisible ? const Duration(milliseconds: 160) : Duration.zero,
           child: DecoratedBox(
@@ -493,11 +517,13 @@ class _ImageViewerPage extends ConsumerStatefulWidget {
 
   /// 放大状态变化：父级据此临时禁用左右翻页。
   final ValueChanged<bool> onZoomChanged;
+  final VoidCallback onTapToggleImmersive;
 
   const _ImageViewerPage({
     required this.file,
     this.localPath,
     required this.onZoomChanged,
+    required this.onTapToggleImmersive,
     this.api,
   });
 
@@ -669,6 +695,7 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
     final bytes = _bytes;
     if (bytes != null) {
       return GestureDetector(
+        onTap: widget.onTapToggleImmersive,
         onDoubleTapDown: (details) =>
             _doubleTapPosition = details.localPosition,
         onDoubleTap: _handleDoubleTap,

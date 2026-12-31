@@ -141,9 +141,18 @@ const Map<String, List<String>> _selectOptions = {
   'provider': ['aria2', 'qbittorrent'],
 };
 
+/// 容量类字段：官方用字节存储，界面换算成 GB / TB / MB 方便配置。
+const Set<String> _capacityKeys = {'max_storage', 'storage', 'max_size'};
+
+const Map<String, int> _capacityFactors = {'MB': 1048576, 'GB': 1073741824, 'TB': 1099511627776};
+
 class _AdminEditPageState extends ConsumerState<AdminEditPage> {
   late Map<String, dynamic> _values;
   final Map<String, TextEditingController> _controllers = {};
+
+  /// 容量字段：数值输入框 + 单位下拉。
+  final Map<String, TextEditingController> _capacityControllers = {};
+  final Map<String, String> _capacityUnits = {};
   bool _saving = false;
   bool _loading = false;
   String? _error;
@@ -165,8 +174,24 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
     for (final c in _controllers.values) {
       c.dispose();
     }
+    for (final c in _capacityControllers.values) {
+      c.dispose();
+    }
     _controllers.clear();
+    _capacityControllers.clear();
     _values.forEach((key, value) {
+      if (_capacityKeys.contains(key) && value is num) {
+        final bytes = value.toInt();
+        final unit = bytes >= _capacityFactors['TB']!
+            ? 'TB'
+            : (bytes > 0 && bytes < _capacityFactors['GB']! ? 'MB' : 'GB');
+        _capacityUnits[key] = unit;
+        final factor = _capacityFactors[unit]!;
+        _capacityControllers[key] = TextEditingController(
+          text: _formatCapacity(bytes / factor),
+        );
+        return;
+      }
       if (value is! bool && _selectOptions[key] == null) {
         _controllers[key] = TextEditingController(
           text: value is String ? value : jsonEncode(value),
@@ -180,7 +205,15 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
     for (final c in _controllers.values) {
       c.dispose();
     }
+    for (final c in _capacityControllers.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  String _formatCapacity(double value) {
+    if (value == value.roundToDouble()) return '${value.toInt()}';
+    return value.toStringAsFixed(2);
   }
 
   Future<void> _loadDetail() async {
@@ -231,7 +264,12 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
     final l10n = AppLocalizations.of(context);
     final values = <String, dynamic>{};
     _values.forEach((key, value) {
-      if (value is! bool &&
+      final capacityCtrl = _capacityControllers[key];
+      if (capacityCtrl != null) {
+        final factor = _capacityFactors[_capacityUnits[key] ?? 'GB']!;
+        final amount = double.tryParse(capacityCtrl.text.trim()) ?? 0;
+        values[key] = (amount * factor).round();
+      } else if (value is! bool &&
           _selectOptions[key] == null &&
           _controllers[key] != null) {
         values[key] = _parse(key, _controllers[key]!.text);
@@ -289,6 +327,9 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
 
   Widget _field(String key, Object? value) {
     final scheme = Theme.of(context).colorScheme;
+    if (_capacityKeys.contains(key) && value is num) {
+      return _capacityField(key);
+    }
     if (value is bool) {
       return SwitchListTile(
         dense: true,
@@ -338,6 +379,63 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
             fontSize: 12,
             fontFamily: complex ? 'monospace' : null),
         onChanged: (v) => _values[key] = _parse(key, v),
+      ),
+    );
+  }
+
+  /// 容量输入：直接填数字，单位可切换，保存时自动换算回字节。
+  Widget _capacityField(String key) {
+    final unit = _capacityUnits[key] ?? 'GB';
+    final controller = _capacityControllers[key]!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: adminKeyLabel(key),
+                helperText: AppLocalizations.of(context)
+                    .t('以{unit}为单位填写，如 10 表示 10{unit}', args: {'unit': unit}),
+                isDense: true,
+                border: const OutlineInputBorder(),
+              ),
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 76,
+            child: DropdownButtonFormField<String>(
+              value: unit,
+              isDense: true,
+              decoration: const InputDecoration(
+                isDense: true,
+                border: OutlineInputBorder(),
+                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'MB', child: Text('MB', style: TextStyle(fontSize: 12))),
+                DropdownMenuItem(value: 'GB', child: Text('GB', style: TextStyle(fontSize: 12))),
+                DropdownMenuItem(value: 'TB', child: Text('TB', style: TextStyle(fontSize: 12))),
+              ],
+              onChanged: (next) {
+                if (next == null) return;
+                final oldFactor = _capacityFactors[unit]!;
+                final newFactor = _capacityFactors[next]!;
+                final amount = double.tryParse(controller.text.trim()) ?? 0;
+                final bytes = amount * oldFactor;
+                setState(() {
+                  _capacityUnits[key] = next;
+                  controller.text = _formatCapacity(bytes / newFactor);
+                });
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

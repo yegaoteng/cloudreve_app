@@ -837,6 +837,46 @@ class CloudreveApi {
         data is Map ? data.cast<String, dynamic>() : null, rowsKey);
   }
 
+  /// 新建服务端离线下载任务（官方 POST /workflow/download）。
+  ///
+  /// [src] 为 URL / 磁力链列表，[dst] 为目标目录 URI。
+  Future<void> createRemoteDownload({
+    required List<String> src,
+    required String dst,
+  }) async {
+    await _post('workflow/download', data: {
+      'src': src,
+      'dst': dst,
+    });
+  }
+
+  /// 创建永久源链接（官方 PUT /file/source），返回 DirectLink 列表。
+  ///
+  /// 与 `POST /file/url` 的临时签名直链不同，这里的 url 是 `/f/{id}/{name}`
+  /// 形式的永久直链，可在网页端「获取源链接」里看到。
+  Future<List<Map<String, dynamic>>> getPermanentDirectLinks(
+      List<String> uris) async {
+    final data = await _put('file/source', data: {'uris': uris});
+    if (data is List) {
+      return data.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+    }
+    if (data is Map && data['direct_links'] is List) {
+      return (data['direct_links'] as List)
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+    return const [];
+  }
+
+  /// 同步文件管理器视图设置到服务端（官方 PATCH /file/view）。
+  Future<void> patchViewSync({
+    required String uri,
+    required Map<String, dynamic> view,
+  }) async {
+    await _patch('file/view', data: {'uri': uri, 'view': view});
+  }
+
   /// 管理面板条目详情（GET admin/{path}/{id}）。
   Future<Map<String, dynamic>> adminGetDetail(
       String path, String id) async {

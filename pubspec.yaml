@@ -1,7 +1,7 @@
 name: "cloudreve_view"
 description: "Cloudreve v4 Flutter client"
 publish_to: 'none'
-version: 1.0.0-beta.11+12
+version: 1.0.0-beta.12+13
 
 environment:
   sdk: '>=3.4.3 <4.0.0'
@@ -17,6 +17,8 @@ dependencies:
   shared_preferences: ^2.3.2
   flutter_secure_storage: ^9.2.2
   cached_network_image: ^3.4.1
+  # 缩略图长周期磁盘缓存（与 cached_network_image 同系列）
+  flutter_cache_manager: ^3.4.1
   gal: 2.2.1
   video_player: ^2.9.2
   path_provider: ^2.1.4
