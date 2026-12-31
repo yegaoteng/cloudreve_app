@@ -13,6 +13,7 @@ import '../models/admin.dart';
 import '../providers/api_provider.dart';
 import '../providers/site_config_provider.dart';
 import '../widgets/file/file_icon.dart';
+import '../providers/settings_provider.dart';
 
 /// 管理面板分区（对齐官方仪表盘左侧导航 src/component/Admin/*）。
 enum AdminSection {

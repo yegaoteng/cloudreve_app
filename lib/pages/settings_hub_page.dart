@@ -31,6 +31,7 @@ class SettingsHubPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final settings = ref.watch(settingsProvider);
     return Scaffold(
       backgroundColor: context.appColors.contentBg,
       appBar: AppBar(
