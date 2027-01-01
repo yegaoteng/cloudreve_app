@@ -50,7 +50,7 @@ import '../widgets/popup/file_context_menu.dart';
 import '../widgets/popup/remote_download_dialog.dart';
 import 'workflow_tasks_page.dart';
 import '../widgets/sheet/file_properties_sheet.dart';
-import 'admin_webview_page.dart';
+import 'admin_page.dart';
 import 'downloads_page.dart';
 import 'my_shares_page.dart';
 import 'settings_hub_page.dart';
@@ -680,7 +680,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         break;
       case UserMenuAction.managePanel:
         Navigator.of(context).push(
-          appPageRoute(builder: (_) => const AdminWebViewPage()),
+          appPageRoute(builder: (_) => const AdminPage()),
         );
         break;
       case UserMenuAction.settings:
