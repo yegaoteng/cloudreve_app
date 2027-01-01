@@ -360,6 +360,9 @@ class LiquidSwitchTile extends ConsumerWidget {
   final bool dense;
   final EdgeInsetsGeometry contentPadding;
 
+  /// 原版 UI 下传给系统 SwitchListTile 的激活色。
+  final Color? activeColor;
+
   const LiquidSwitchTile({
     super.key,
     required this.title,
@@ -368,6 +371,7 @@ class LiquidSwitchTile extends ConsumerWidget {
     required this.onChanged,
     this.dense = true,
     this.contentPadding = EdgeInsets.zero,
+    this.activeColor,
   });
 
   @override
@@ -379,6 +383,7 @@ class LiquidSwitchTile extends ConsumerWidget {
         title: title,
         subtitle: subtitle,
         value: value,
+        activeColor: activeColor,
         onChanged: onChanged,
       );
     }
