@@ -59,10 +59,11 @@ class MediaCache {
   /// 超过上限时按修改时间淘汰。
   static Future<void> _trim(String folder) async {
     final dir = await _dir(folder);
-    final files = await dir.list().whereType<File>().toList();
-    var total = 0;
+    final entities = await dir.list().toList();
+    final files = entities.whereType<File>().toList();
+    int total = 0;
     for (final f in files) {
-      total += await f.length();
+      total += (await f.length()).toInt();
     }
     if (total <= maxBytes) return;
     files.sort((a, b) => a
@@ -70,7 +71,7 @@ class MediaCache {
         .compareTo(b.lastModifiedSync()));
     for (final f in files) {
       if (total <= maxBytes * 0.8) break;
-      final size = await f.length();
+      final int size = (await f.length()).toInt();
       await f.delete();
       total -= size;
     }
