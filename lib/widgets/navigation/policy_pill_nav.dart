@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_events.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
+import '../../providers/api_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/storage_policy_provider.dart';
@@ -36,15 +38,26 @@ class _PolicyPillNavState extends ConsumerState<PolicyPillNav> {
     super.dispose();
   }
 
-  void _select(int idx, List<AdminPolicy> policies) {
-    // 上传会话要的是 hash_id，不是后台数字主键。
-    final id = idx == 0 ? '' : policies[idx - 1].hashId;
-    ref.read(settingsProvider.notifier).setUploadPolicyId(id);
+  Future<void> _select(int idx, List<AdminPolicy> policies) async {
+    // 官方 UserSetting.preferred_policy 用后台数字主键；上传会话的
+    // policy_id 则由服务端在 GET /file 的 storage_policy.id 里下发。
+    final selected = idx == 0 ? '' : policies[idx - 1].id;
+    await ref.read(settingsProvider.notifier).setUploadPolicyId(selected);
+    try {
+      await ref.read(apiProvider).patchUserSettings({
+        'preferred_policy': selected.isEmpty ? 0 : int.tryParse(selected) ?? 0,
+      });
+      // 重新拉取目录，让 storage_policy.id 变成刚选中的策略。
+      AppEventBus.emit(AppEventBus.filesChanged);
+    } catch (_) {
+      // 服务端忽略该字段时仍保留本地选中态，上传回退目录默认策略，
+      // 且不会再把数字主键当 policy_id 提交（避免 unknown policy id）。
+    }
     // 让选中项滚进可视区；滚动失败不影响切换本身。
     if (_scroll.hasClients) {
       final target = (idx * _pillTravel - 64).clamp(
           0.0, _scroll.position.maxScrollExtent.toDouble());
-      _scroll.animateTo(
+      await _scroll.animateTo(
         target,
         duration: _pillDuration,
         curve: _pillCurve,
@@ -67,7 +80,7 @@ class _PolicyPillNavState extends ConsumerState<PolicyPillNav> {
     final current = ref.watch(settingsProvider).uploadPolicyId;
     var idx = 0;
     for (var i = 0; i < policies.length; i++) {
-      if (policies[i].hashId == current) idx = i + 1;
+      if (policies[i].id == current) idx = i + 1;
     }
     final items = <String>[l10n.t('默认'), ...policies.map((p) => p.name)];
     final count = items.length;

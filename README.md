@@ -223,3 +223,9 @@ Release 里的 `cloudreve-<版本>-unsigned.ipa` 是**未签名**包，不能像
 - **unknown policy id 根因**：`/admin/policy` 返回的 `policies[].id` 是后台数字主键（`StoragePolicy extends CommonMixin`），而 `/file/upload` 的 `UploadSessionRequest.policy_id` 要的是 `StoragePolicy.hash_id`（HashID，形如 `kKh9`，与 `GET /file` 响应 `storage_policy.id` 同编码）。beta.25 把数字主键提交上去，后端解码不到策略，于是切到非默认策略时全部报 `unknown policy id`。现在滑块选中的值改为 `hash_id`；列表不带该字段时从 `GET /admin/policy/{id}` 详情补齐，仍拿不到的策略不展示（避免点了必然失败）。
 - **旧值隔离**：beta.25 曾把数字 id 写进 `upload_policy_id`，改用 `upload_policy_hash_id` 新 key，升级后滑块回到「默认」；上传注入处也把纯数字值视为无效，杜绝旧数据继续报错。
 - **自动刷新**：新增 Dart 侧 `files_changed` 事件。上传任务完成、服务端离线下载任务完成、删除 / 重命名 / 新建文件夹 / 创建离线下载 / 回收站恢复或彻底删除 / 删除分享后，主页自动重新拉取当前目录，并同步刷新容量与「与我共享」列表；上传队列页与任务页在后台完成时同样生效。
+
+## beta.27 恢复策略滑块与筛选、改用服务端 HashID 上传
+
+- **UI 消失根因**：beta.26 为了修 `unknown policy id`，只保留能从列表/详情拿到 `hash_id` 的策略；而 v4 的 `POST /admin/policy` 返回 `*ent.StoragePolicy`（数字主键），`GET /admin/policy/{id}` 同样不下发 `hash_id`，于是策略被全部过滤，侧边栏胶囊滑块和排序菜单底部的「按存储策略筛选」分组一起消失。现在策略列表一次请求拿全、不再逐条查详情、不再按 hash_id 过滤；管理员只要站点有策略，两处都会显示。
+- **上传策略改走官方路径**：`DirectoryListing` 解析 `GET /file` 的 `storage_policy.id`（HashID 字符串，与官方 `UploadSessionRequest.policy_id` 一致）。滑块选中策略时提交官方 `UserSetting.preferred_policy`（后台数字主键），随后发 `files_changed` 重新拉目录；创建上传会话时优先用列表自带的 `hash_id`，否则用服务端目录响应的 HashID，绝不再把数字主键提交给 `/file/upload`。服务端忽略 `preferred_policy` 时回退目录默认策略，不会报 `unknown policy id`。
+- **筛选**：排序菜单的「按存储策略筛选」分组用 `p.id` 走 `conditions.file_policy`，在普通目录、分类、搜索等视图下都可用；选中后展示该策略的后台文件列表。

@@ -85,7 +85,12 @@ class DirectoryListing {
   /// 服务端保存的用户视图设置（官方 ExplorerView）。
   final Map<String, dynamic>? view;
 
-  const DirectoryListing({required this.files, this.parent, this.view});
+  /// 当前目录首选存储策略的 HashID（官方 `storage_policy.id`，
+  /// 形如 `kKh9`），也是 `UploadSessionRequest.policy_id` 要的格式。
+  final String? storagePolicyId;
+
+  const DirectoryListing(
+      {required this.files, this.parent, this.view, this.storagePolicyId});
 
   factory DirectoryListing.fromJson(Map<String, dynamic> json) {
     final files = (json['files'] as List<dynamic>? ?? [])
@@ -97,6 +102,13 @@ class DirectoryListing {
     final view = json['view'] is Map
         ? (json['view'] as Map).cast<String, dynamic>()
         : null;
-    return DirectoryListing(files: files, parent: parent, view: view);
+    final policy = json['storage_policy'];
+    final policyId = policy is Map ? '${policy['id'] ?? ''}' : '';
+    return DirectoryListing(
+      files: files,
+      parent: parent,
+      view: view,
+      storagePolicyId: policyId.isEmpty ? null : policyId,
+    );
   }
 }

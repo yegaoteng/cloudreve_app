@@ -28,7 +28,7 @@ class AppSettings {
   /// 界面风格：classic（原版）/ liquid（液态玻璃）。
   final String uiStyle;
 
-  /// 上传时使用的存储策略 ID（空串 = 跟随目录默认，仅管理员可用）。
+  /// 用户选中的上传策略数字 ID（空串 = 跟随目录默认，仅管理员可用）。
   final String uploadPolicyId;
 
   const AppSettings({
