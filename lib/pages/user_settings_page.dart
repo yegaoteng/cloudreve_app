@@ -9,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
 import '../widgets/liquid_glass/liquid_glass.dart';
 import '../widgets/settings/segmented_slider.dart';
+import '../providers/storage_provider.dart';
 
 /// 个人设置：对齐官方 `Setting.tsx` 的三个 ResponsiveTabs
 /// （个人资料 / 偏好设置 / 安全），字段与分组顺序参照官方
@@ -47,9 +48,9 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
     super.initState();
     _retentionEnabled = false;
     _viewSync = true;
-    _treeAutoExpand = AppStorage.instance.getTreeViewAutoExpand();
-    _folderClickAction = AppStorage.instance.getFolderClickAction();
-    _timeZone = AppStorage.instance.getTimeZone();
+    _treeAutoExpand = ref.read(storageProvider).getTreeViewAutoExpand();
+    _folderClickAction = ref.read(storageProvider).getFolderClickAction();
+    _timeZone = ref.read(storageProvider).getTimeZone();
     _shareLinksLevel = '';
     _load();
   }
@@ -324,7 +325,7 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
             ],
             onChanged: (v) async {
               if (v == null) return;
-              await AppStorage.instance.setTimeZone(v);
+              await ref.read(storageProvider).setTimeZone(v);
               setState(() => _timeZone = v);
             },
           ),
@@ -346,14 +347,14 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
           title: '首选主题色',
           child: TextField(
             controller: TextEditingController(
-                text: AppStorage.instance.getPreferredTheme()),
+                text: ref.read(storageProvider).getPreferredTheme()),
             decoration: const InputDecoration(
               isDense: true,
               border: OutlineInputBorder(),
               helperText: '对应官方 preferred_theme，留空则使用站点默认主题',
             ),
             onSubmitted: (v) async {
-              await AppStorage.instance.setPreferredTheme(v.trim());
+              await ref.read(storageProvider).setPreferredTheme(v.trim());
               if (v.trim().isNotEmpty) {
                 _patch({'preferred_theme': v.trim()}, ok: '已保存');
               }
@@ -429,7 +430,7 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
           subtitle: const Text('打开目录时自动展开侧边栏目录树'),
           value: _treeAutoExpand,
           onChanged: (v) async {
-            await AppStorage.instance.setTreeViewAutoExpand(v);
+            await ref.read(storageProvider).setTreeViewAutoExpand(v);
             setState(() => _treeAutoExpand = v);
           },
         ),
@@ -439,7 +440,7 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
           labels: const ['打开文件夹', '选中文件夹'],
           index: _folderClickAction == 'select' ? 1 : 0,
           onChanged: (i) async {
-            await AppStorage.instance
+            await ref.read(storageProvider)
                 .setFolderClickAction(i == 1 ? 'select' : 'open');
             setState(() => _folderClickAction = i == 1 ? 'select' : 'open');
           },

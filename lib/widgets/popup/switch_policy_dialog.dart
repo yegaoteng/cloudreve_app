@@ -5,6 +5,7 @@ import '../../core/storage/app_storage.dart';
 import '../../core/theme/app_colors.dart';
 import '../../providers/api_provider.dart';
 import '../liquid_glass/liquid_glass.dart';
+import '../../providers/storage_provider.dart';
 
 /// 「切换存储策略」：列出服务端存储策略，选择后新建上传会话会带上
 /// 官方 `UploadSessionRequest.policy_id`，从而把文件传到指定策略。
@@ -34,7 +35,7 @@ class _SwitchPolicyDialogState extends ConsumerState<_SwitchPolicyDialog> {
   @override
   void initState() {
     super.initState();
-    _selected = AppStorage.instance.getSelectedPolicyId();
+    _selected = ref.read(storageProvider).getSelectedPolicyId();
     _load();
   }
 
@@ -60,7 +61,7 @@ class _SwitchPolicyDialogState extends ConsumerState<_SwitchPolicyDialog> {
   }
 
   Future<void> _apply(String id, String name) async {
-    await AppStorage.instance.setSelectedPolicy(id, name);
+    await ref.read(storageProvider).setSelectedPolicy(id, name);
     if (mounted) Navigator.of(context).pop();
   }
 

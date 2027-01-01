@@ -467,9 +467,9 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
       size: task.totalSize,
       lastModified: task.lastModified,
       entityType: _overwrite ? 'version' : null,
-      policyId: AppStorage.instance.getSelectedPolicyId().isEmpty
+      policyId: storage.getSelectedPolicyId().isEmpty
           ? null
-          : AppStorage.instance.getSelectedPolicyId(),
+          : storage.getSelectedPolicyId(),
     );
   }
 
