@@ -114,8 +114,15 @@ class _NameInputDialogState extends State<_NameInputDialog> {
         controller: _controller,
         autofocus: true,
         maxLines: 1,
-        autocorrect: false,
-        enableSuggestions: false,
+        // 名称是普通文本：保持联想与个性化学习开启。
+        // 关掉 enableSuggestions / autocorrect 会让 Android 引擎给输入框打上
+        // TYPE_TEXT_FLAG_NO_SUGGESTIONS（部分机型还会叠加
+        // TYPE_TEXT_VARIATION_VISIBLE_PASSWORD），国产输入法据此切到
+        // 「安全密码键盘」，中文输入、剪贴板与联想都会失效。
+        keyboardType: TextInputType.text,
+        autocorrect: true,
+        enableSuggestions: true,
+        enableIMEPersonalizedLearning: true,
         textInputAction: TextInputAction.done,
         onSubmitted: (_) => _submit(),
         onChanged: (_) {

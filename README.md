@@ -207,3 +207,7 @@ Release 里的 `cloudreve-<版本>-unsigned.ipa` 是**未签名**包，不能像
 3. **Sideloadly / Xcode 手动签**：iPhone 连电脑，Sideloadly 选 IPA + Apple ID 签名安装；或把 `Runner.app` 用 Xcode 选个人 Team 签名后 Run 到设备。同样受 7 天/1 年签名周期限制。
 
 未签名 IPA 面向越狱 / TrollStore / 自签侧载场景，没有 App Store 上架包；安装前请确认系统版本与签名工具支持范围。
+
+## beta.24 重命名输入框安全键盘修复
+
+重命名 / 新建文件夹共用的名称输入框原先设了 `autocorrect: false` 与 `enableSuggestions: false`，Flutter Android 引擎会据此给输入框打上 `TYPE_TEXT_FLAG_NO_SUGGESTIONS`（部分机型还会叠加 `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`），国产输入法（搜狗 / 百度 / 讯飞等）识别为敏感字段后自动切到「安全密码键盘」，导致中文候选、剪贴板与云输入不可用。现改为显式 `TextInputType.text`、开启联想与个性化学习，恢复普通中文键盘；密码类输入框不受影响。
