@@ -199,8 +199,8 @@ Future<void> setThemeModeWithCircleReveal({
   final fromDark = isDark(current);
   final toDark = isDark(mode);
   final reverse = fromDark && !toDark;
-  const dark = AppColors.dark.contentBg;
-  const light = AppColors.light.contentBg;
+  final dark = AppColors.dark.contentBg;
+  final light = AppColors.light.contentBg;
   final baseColor = reverse ? light : (fromDark ? dark : light);
   final circleColor = reverse ? dark : (toDark ? dark : light);
 
