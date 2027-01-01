@@ -1,7 +1,7 @@
 name: "cloudreve_view"
 description: "Cloudreve v4 Flutter client"
 publish_to: 'none'
-version: 1.0.0-beta.18+19
+version: 1.0.0-beta.19+20
 
 environment:
   sdk: '>=3.4.3 <4.0.0'
@@ -34,9 +34,6 @@ dependencies:
   # 固定 4.8.0：与当前 Flutter 3.24 / Dart 3.5 兼容
   webview_flutter: 4.8.0
   # GitHub Release 的更新说明是 Markdown，直接在弹窗里渲染
-  # 省流更新：解析 bsdiff 差分包的 bzip2 流并校验 SHA256
-  archive: ^3.6.1
-  crypto: ^3.0.3
   flutter_markdown: 0.7.7
   # 顶部音乐播放器控制台（原生音频播放，不走网页）
   just_audio: 0.9.42

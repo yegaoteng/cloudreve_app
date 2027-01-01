@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/app_release.dart';
 import '../log/app_log.dart';
-import '../../models/update_delta.dart';
 
 /// 检查更新：从 GitHub Releases 读取最新发布。
 ///
@@ -58,47 +57,6 @@ class UpdateService {
     final atomReleases = await _fetchFromAtom();
     if (atomReleases.isEmpty) return null;
     return _resolveAsset(_newest(atomReleases));
-  }
-
-  /// 读取该发布的省流差分包元信息（CI 发布时对比上一版 APK 生成）。
-  ///
-  /// 没有差分包、元信息不完整或差分包反而更大时返回 null，
-  /// 调用方直接回退到完整安装包下载。
-  Future<UpdateDelta?> fetchDelta(AppRelease release) async {
-    if (release.downloadUrl == null) return null;
-    final manifestName = 'cloudreve-${release.version.raw}.delta.json';
-    final manifestUrl = _assetUrl(release.tag, manifestName);
-    try {
-      final response = await dio.get<String>(
-        manifestUrl,
-        options: Options(
-          responseType: ResponseType.plain,
-          headers: {'User-Agent': _userAgent},
-          receiveTimeout: const Duration(seconds: 15),
-        ),
-      );
-      final body = response.data;
-      if (body == null || body.isEmpty || body.trimLeft().startsWith('<')) {
-        return null;
-      }
-      final parsed = jsonDecode(body);
-      if (parsed is! Map) return null;
-      final delta = UpdateDelta.fromJson(parsed.cast<String, dynamic>(),
-          patchUrl: _assetUrl(release.tag, '${parsed['patch'] ?? ''}'));
-      if (delta.toVersion != release.versionLabel ||
-          !delta.patch.endsWith('.patch') ||
-          delta.patchSha256.isEmpty ||
-          delta.oldSha256.isEmpty ||
-          delta.newSha256.isEmpty) {
-        return null;
-      }
-      final fullSize = release.size ?? delta.apkSize;
-      if (fullSize <= 0 || delta.patchSize >= fullSize) return null;
-      return delta;
-    } catch (e) {
-      AppLogger.log.w('[Update] 无可用省流差分包：$e');
-      return null;
-    }
   }
 
   // ---------- 数据源 ----------

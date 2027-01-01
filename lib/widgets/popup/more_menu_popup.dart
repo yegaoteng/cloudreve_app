@@ -6,7 +6,7 @@ import 'popup_item.dart';
 import '../../core/i18n/app_localizations.dart';
 
 /// 更多操作菜单动作。
-enum MoreMenuAction { refresh, pin, selectAll, deselect, invert, switchPolicy }
+enum MoreMenuAction { refresh, pin, selectAll, deselect, invert }
 
 /// 「⋯」号弹出的更多操作菜单（纯组件：通过 [onAction] 传出动作）。
 class MoreMenuPopup extends StatelessWidget {
@@ -26,10 +26,6 @@ class MoreMenuPopup extends StatelessWidget {
                 icon: Icons.refresh,
                 label: tr('刷新'),
                 onTap: () => onAction(MoreMenuAction.refresh)),
-            PopupItem(
-                icon: Icons.storage_outlined,
-                label: tr('切换存储策略'),
-                onTap: () => onAction(MoreMenuAction.switchPolicy)),
             Divider(height: 1, color: context.appColors.border),
             PopupItem(
                 icon: Icons.select_all,

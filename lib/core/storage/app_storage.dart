@@ -23,8 +23,6 @@ class AppStorage {
   static const _kUpdateCheckInterval = 'update_check_interval';
   static const _kSiteSource = 'site_source';
   static const _kUiStyle = 'ui_style';
-  static const _kSelectedPolicyId = 'selected_policy_id';
-  static const _kSelectedPolicyName = 'selected_policy_name';
   static const _kTimeZone = 'user_time_zone';
   static const _kTreeViewAutoExpand = 'user_tree_view_auto_expand';
   static const _kFolderClickAction = 'user_folder_click_action';
@@ -51,7 +49,7 @@ class AppStorage {
   String getBackgroundPath() => _prefs.getString(_kBackgroundPath) ?? '';
   Future<void> setBackgroundPath(String v) =>
       _prefs.setString(_kBackgroundPath, v);
-  double getBackgroundDim() => _prefs.getDouble(_kBackgroundDim) ?? 0.25;
+  double getBackgroundDim() => _prefs.getDouble(_kBackgroundDim) ?? 0;
   Future<void> setBackgroundDim(double v) =>
       _prefs.setDouble(_kBackgroundDim, v);
   double getBackgroundBlur() => _prefs.getDouble(_kBackgroundBlur) ?? 0;
@@ -98,17 +96,6 @@ class AppStorage {
   String getPreferredTheme() => _prefs.getString(_kPreferredTheme) ?? '';
   Future<void> setPreferredTheme(String v) =>
       _prefs.setString(_kPreferredTheme, v);
-
-  String getSelectedPolicyId() =>
-      _prefs.getString(_kSelectedPolicyId) ?? '';
-
-  String getSelectedPolicyName() =>
-      _prefs.getString(_kSelectedPolicyName) ?? '';
-
-  Future<void> setSelectedPolicy(String id, String name) async {
-    await _prefs.setString(_kSelectedPolicyId, id);
-    await _prefs.setString(_kSelectedPolicyName, name);
-  }
 
   String getUiStyle() => _prefs.getString(_kUiStyle) ?? 'classic';
 

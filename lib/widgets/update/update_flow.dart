@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,12 +5,8 @@ import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/log/app_log.dart';
-import '../file/file_icon.dart';
-import '../../core/update/incremental_update.dart';
 import '../../models/app_release.dart';
 import '../../models/download_task.dart';
-import '../../models/update_delta.dart';
-import '../../providers/api_provider.dart';
 import '../../providers/update_provider.dart';
 import 'update_dialog.dart';
 import '../../core/i18n/app_localizations.dart';
@@ -110,29 +103,6 @@ class UpdateFlow {
     AppRelease release,
     VoidCallback? onOpenDownloads,
   ) async {
-    // 优先省流更新：只下载与上一版的差分包，本地合成完整安装包；
-    // 任何一步不满足条件都静默回退到完整包下载。
-    final deltaPath = await _tryDelta(context, ref, release);
-    if (!context.mounted) return;
-    if (deltaPath != null) {
-      final task = DownloadTask(
-        id: 'delta-${release.tag}',
-        fileId: '',
-        uri: '',
-        name: 'cloudreve-${release.version.raw}.apk',
-        url: '',
-        totalSize: 0,
-        downloadedBytes: 0,
-        speed: 0,
-        status: DownloadStatus.completed,
-        threadCount: 1,
-        createdAt: DateTime.now(),
-        savePath: deltaPath,
-      );
-      await promptInstall(context, task, version: release.versionLabel);
-      return;
-    }
-
     final task = await ref.read(updateProvider.notifier).download(release);
     if (!context.mounted) return;
     if (task == null) {
@@ -151,45 +121,6 @@ class UpdateFlow {
     }
     _toast(context, tr('已加入下载队列，可在下载页查看进度'));
     onOpenDownloads?.call();
-  }
-
-  /// 尝试省流更新，返回合成出的 APK 路径；不可用返回 null。
-  static Future<String?> _tryDelta(
-    BuildContext context,
-    WidgetRef ref,
-    AppRelease release,
-  ) async {
-    final delta = await ref.read(updateServiceProvider).fetchDelta(release);
-    if (delta == null || !context.mounted) return null;
-    final progress = ValueNotifier<double>(0);
-    final nav = Navigator.of(context);
-    unawaited(showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _DeltaProgressDialog(progress: progress, delta: delta),
-    ));
-    // 等进度弹窗真正入栈，避免 finally 把更新弹窗一起 pop 掉。
-    await WidgetsBinding.instance.endOfFrame;
-    await WidgetsBinding.instance.endOfFrame;
-    try {
-      final updater = IncrementalUpdater(
-        dio: ref.read(dioProvider),
-        installedVersion: ref.read(updateProvider).installedVersion ?? '',
-      );
-      final path = await updater.apply(
-        release,
-        delta,
-        onProgress: (v) => progress.value = v,
-      );
-      if (path != null && context.mounted) {
-        _toast(context,
-            tr('省流更新已就绪，仅下载 {size}', args: {'size': formatSize(delta.patchSize)}));
-      }
-      return path;
-    } finally {
-      if (nav.mounted) nav.pop();
-      progress.dispose();
-    }
   }
 
   static Future<bool> _openInstaller(String path) async {
@@ -247,53 +178,6 @@ class UpdateFlow {
       SnackBar(
         content: Text(message),
         action: SnackBarAction(label: actionLabel, onPressed: onAction),
-      ),
-    );
-  }
-}
-
-/// 省流更新进度弹窗：差分包下载 + 本地合成。
-class _DeltaProgressDialog extends StatelessWidget {
-  final ValueListenable<double> progress;
-  final UpdateDelta delta;
-
-  const _DeltaProgressDialog({required this.progress, required this.delta});
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Row(
-        children: [
-          Icon(Icons.data_saver_on, size: 20,
-              color: Theme.of(context).colorScheme.primary),
-          const SizedBox(width: 8),
-          Text(tr('省流更新'), style: const TextStyle(fontSize: 16)),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tr('正在下载差分包并在本地合成安装包，相比完整包节省 {percent}% 流量',
-                args: {'percent': '${(delta.savingRatio * 100).round()}'}),
-            style: const TextStyle(fontSize: 12),
-          ),
-          const SizedBox(height: 12),
-          ValueListenableBuilder<double>(
-            valueListenable: progress,
-            builder: (_, value, __) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                LinearProgressIndicator(value: value.clamp(0.0, 1.0)),
-                const SizedBox(height: 6),
-                Text('${(value * 100).round()}%',
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 11)),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

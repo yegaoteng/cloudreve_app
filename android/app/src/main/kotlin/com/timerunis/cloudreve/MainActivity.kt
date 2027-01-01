@@ -21,7 +21,6 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "cloudreve/download_notifications"
         private const val UPLOAD_CHANNEL = "cloudreve/upload_notifications"
         private const val APP_EVENTS_CHANNEL = "cloudreve/app_events"
-        private const val APP_INFO_CHANNEL = "cloudreve/app_info"
         private const val NOTIFICATION_CHANNEL_ID = "cloudreve_downloads"
         private const val UPLOAD_NOTIFICATION_CHANNEL_ID = "cloudreve_uploads"
         private const val PERMISSION_REQUEST_CODE = 4201
@@ -166,21 +165,6 @@ class MainActivity : FlutterActivity() {
                     "stopService" -> {
                         UploadForegroundService.stop(this)
                         result.success(null)
-                    }
-                    else -> result.notImplemented()
-                }
-            }
-
-        // 省流更新：把当前已安装 APK 的路径交给 Dart 侧作为差分起点。
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_INFO_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "getInstalledApkPath" -> {
-                        try {
-                            result.success(applicationInfo.sourceDir)
-                        } catch (e: Exception) {
-                            result.error("APK_PATH_FAILED", e.message, null)
-                        }
                     }
                     else -> result.notImplemented()
                 }

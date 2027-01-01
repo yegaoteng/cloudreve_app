@@ -6,17 +6,16 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../core/i18n/app_localizations.dart';
 import '../core/network/fixed_site.dart';
-import '../core/theme/app_colors.dart';
 import '../models/site.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
 
 /// 管理面板：直接承载官方网页端 `/admin/home`。
 ///
-/// 不再维护一套原生管理面板——网页端的分区、文案、表单、配置项由官方
-/// 前端自己渲染，升级服务端时布局天然一致。登录态沿用 WebFileViewer 的
-/// 同源注入方案：先在站点域下写 `cloudreve_session` 到 localStorage，
-/// 再跳到管理面板地址。
+/// 这里不加任何原生标题栏、按钮或配色层，整屏交给官方前端自己绘制，
+/// UI、颜色、布局与在浏览器打开原版 Cloudreve 后台完全一致；App 的
+/// 自定义背景图也不会透进来。登录态沿用 WebFileViewer 的同源注入方案：
+/// 先在站点域下写 `cloudreve_session` 到 localStorage，再跳到后台地址。
 class AdminWebViewPage extends ConsumerStatefulWidget {
   const AdminWebViewPage({super.key});
 
@@ -36,7 +35,6 @@ class _AdminWebViewPageState extends ConsumerState<AdminWebViewPage> {
     super.initState();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.transparent)
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageFinished: (_) {
@@ -149,49 +147,44 @@ class _AdminWebViewPageState extends ConsumerState<AdminWebViewPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // 只用 App 当前的亮/暗底色垫在加载瞬间，页面内容完全由官方前端绘制。
+    final base = Theme.of(context).colorScheme.surface;
     return Scaffold(
-      backgroundColor: context.appColors.contentBg,
-      appBar: AppBar(
-        backgroundColor: context.appColors.headerBg,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(l10n.t('管理面板'),
-            style: TextStyle(color: context.appColors.textPrimary)),
-        actions: [
-          IconButton(
-            tooltip: l10n.t('刷新'),
-            icon: Icon(Icons.refresh, color: context.appColors.textPrimary),
-            onPressed: _reload,
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          WebViewWidget(controller: _controller),
-          if (_loading) const Center(child: CircularProgressIndicator()),
-          if (_error != null && !_loading)
-            Positioned.fill(
-              child: Container(
-                color: context.appColors.contentBg,
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l10n.t('加载失败：{error}',
-                          args: {'error': _error!})),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _reload,
-                        icon: const Icon(Icons.refresh, size: 16),
-                        label: Text(l10n.t('重新加载')),
+      backgroundColor: base,
+      body: SafeArea(
+        child: ColoredBox(
+          color: base,
+          child: Stack(
+            children: [
+              WebViewWidget(controller: _controller),
+              if (_loading) const Center(child: CircularProgressIndicator()),
+              if (_error != null && !_loading)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: base,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(l10n.t('加载失败：{error}',
+                                args: {'error': _error!})),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _reload,
+                              icon: const Icon(Icons.refresh, size: 16),
+                              label: Text(l10n.t('重新加载')),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

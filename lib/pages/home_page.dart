@@ -38,7 +38,6 @@ import '../widgets/popup/file_operations_popup.dart';
 import '../widgets/popup/more_menu_popup.dart';
 import '../widgets/popup/sort_popup.dart';
 import '../widgets/popup/user_menu_popup.dart';
-import '../widgets/popup/switch_policy_popup.dart';
 import 'user_settings_page.dart';
 import '../widgets/sheet/share_create_sheet.dart';
 import '../widgets/viewer/image_viewer.dart';
@@ -1387,10 +1386,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     switch (action) {
       case MoreMenuAction.refresh:
         _refresh();
-        break;
-      case MoreMenuAction.switchPolicy:
-        // 与右上角「+」菜单同款悬浮窗，锚在加号按钮下方。
-        showSwitchPolicyPopup(context: context, anchorKey: _addMenuKey);
         break;
       case MoreMenuAction.pin:
         _toast(tr('固定到侧边栏功能暂未实现'));

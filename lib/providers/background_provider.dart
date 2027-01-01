@@ -23,7 +23,7 @@ class BackgroundConfig {
   const BackgroundConfig({
     this.enabled = false,
     this.path = '',
-    this.dim = 0.25,
+    this.dim = 0,
     this.blur = 0,
   });
 

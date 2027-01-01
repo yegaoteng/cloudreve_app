@@ -174,95 +174,6 @@ jobs:
             echo "- SHA256: \`$(cat "$APK.sha256")\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # 省流更新：对比上一版 Release 的完整 APK 生成 BSDIFF40 差分包。
-      - name: Generate delta update patch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          OUT="build/app/outputs/flutter-apk"
-          APK="$OUT/cloudreve-${VERSION}.apk"
-          TAG="${{ github.event.inputs.release_tag }}"
-          if [ -z "$TAG" ]; then TAG="v${VERSION}"; fi
-          echo "DELTA_PATCH=" >> "$GITHUB_ENV"
-          echo "DELTA_MANIFEST=" >> "$GITHUB_ENV"
-          echo "IDENTICAL=false" >> "$GITHUB_ENV"
-
-          python3 -m pip install --quiet bsdiff4
-          mkdir -p /tmp/delta
-          PREV=$(gh release list --limit 20 --json tagName \
-            --jq '.[].tagName' | grep -v -F "$TAG" | head -n 1 || true)
-          if [ -z "$PREV" ]; then
-            echo "No previous release found, skip delta patch."
-            exit 0
-          fi
-          echo "Previous release: $PREV"
-          if ! gh release download "$PREV" \
-              --pattern 'cloudreve-*.apk' --dir /tmp/delta --clobber; then
-            echo "Previous APK not available, skip delta patch."
-            exit 0
-          fi
-          OLD=$(find /tmp/delta -name '*.apk' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
-          if [ -z "$OLD" ]; then
-            echo "No previous APK found, skip delta patch."
-            exit 0
-          fi
-
-          OLD_SHA=$(sha256sum "$OLD" | awk '{print $1}')
-          NEW_SHA=$(sha256sum "$APK" | awk '{print $1}')
-          if [ "$OLD_SHA" = "$NEW_SHA" ]; then
-            echo "APK unchanged compared to $PREV; skip re-uploading assets."
-            echo "IDENTICAL=true" >> "$GITHUB_ENV"
-            exit 0
-          fi
-
-          PATCH="$OUT/cloudreve-${VERSION}.patch"
-          MANIFEST="$OUT/cloudreve-${VERSION}.delta.json"
-          python3 - "$OLD" "$APK" "$PATCH" "$MANIFEST" "$PREV" "$VERSION" <<'PY'
-          import bsdiff4, hashlib, json, os, sys
-          old, new, patch, manifest, prev_tag, version = sys.argv[1:]
-          def sha(path):
-              h = hashlib.sha256()
-              with open(path, 'rb') as f:
-                  for chunk in iter(lambda: f.read(1024 * 1024), b''):
-                      h.update(chunk)
-              return h.hexdigest()
-          bsdiff4.file_diff(old, new, patch)
-          patch_size = os.path.getsize(patch)
-          apk_size = os.path.getsize(new)
-          # 差分包不够小就别发布，省流才有意义。
-          if patch_size >= apk_size * 0.7:
-              os.remove(patch)
-              print(f'Delta not worth it: {patch_size}/{apk_size} bytes')
-              sys.exit(0)
-          from_version = prev_tag[1:] if prev_tag[:1].lower() == 'v' else prev_tag
-          data = {
-              'from_version': from_version,
-              'to_version': version,
-              'patch': os.path.basename(patch),
-              'patch_size': patch_size,
-              'patch_sha256': sha(patch),
-              'old_sha256': sha(old),
-              'new_sha256': sha(new),
-              'apk_size': apk_size,
-          }
-          with open(manifest, 'w', encoding='utf-8') as f:
-              json.dump(data, f, ensure_ascii=False, indent=2)
-          print(f'Delta: {patch_size} bytes vs full {apk_size} bytes '
-                f'({100 - patch_size * 100 // apk_size}% saved)')
-          PY
-
-          if [ -f "$PATCH" ] && [ -f "$MANIFEST" ]; then
-            echo "DELTA_PATCH=$PATCH" >> "$GITHUB_ENV"
-            echo "DELTA_MANIFEST=$MANIFEST" >> "$GITHUB_ENV"
-            {
-              echo "### 省流更新"
-              echo ""
-              echo "- 差分包：\`$(basename "$PATCH")\`"
-              echo "- 起点版本：\`$PREV\`"
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -270,8 +181,6 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/*.apk
             build/app/outputs/flutter-apk/*.sha256
-            build/app/outputs/flutter-apk/*.patch
-            build/app/outputs/flutter-apk/*.delta.json
           if-no-files-found: error
 
       # push 到 v4 或手动触发时，自动创建 Release 并上传 APK；
@@ -303,23 +212,12 @@ jobs:
           PRERELEASE=""
           case "$VERSION" in *-*) PRERELEASE="--prerelease";; esac
 
-          EXTRAS=()
-          if [ -n "${DELTA_PATCH:-}" ]; then
-            EXTRAS+=("$DELTA_PATCH" "$DELTA_MANIFEST")
-          fi
-          if [ "${IDENTICAL:-false}" = "true" ]; then
-            echo "Same APK as previous release: skip asset upload."
-          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists, updating assets."
-            if [ "${IDENTICAL:-false}" != "true" ]; then
-              gh release upload "$TAG" "$APK" "$APK.sha256" \
-                ${EXTRAS[@]+"${EXTRAS[@]}"} --clobber
-            fi
+            gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
             gh release edit "$TAG" --notes-file release_notes.md
           else
             gh release create "$TAG" "$APK" "$APK.sha256" \
-              ${EXTRAS[@]+"${EXTRAS[@]}"} \
               --target "$GITHUB_SHA" \
               --title "Cloudreve App $VERSION" \
               --notes-file release_notes.md \
@@ -337,9 +235,4 @@ jobs:
         run: |
           set -euo pipefail
           APK="${{ steps.package.outputs.apk }}"
-          EXTRAS=()
-          if [ -n "${DELTA_PATCH:-}" ]; then
-            EXTRAS+=("$DELTA_PATCH" "$DELTA_MANIFEST")
-          fi
-          gh release upload "$GITHUB_REF_NAME" "$APK" "$APK.sha256" \
-            ${EXTRAS[@]+"${EXTRAS[@]}"} --clobber
+          gh release upload "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --clobber

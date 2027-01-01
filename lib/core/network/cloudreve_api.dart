@@ -709,13 +709,10 @@ class CloudreveApi {
     int? lastModified,
     String? mimeType,
     String? entityType,
-    String? policyId,
   }) async {
     final data = await _put('file/upload', data: {
       'uri': uri,
       'size': size,
-      // 官方 UploadSessionRequest.policy_id：切换存储策略后按所选策略建会话。
-      if (policyId != null && policyId.isNotEmpty) 'policy_id': policyId,
       if (lastModified != null) 'last_modified': lastModified,
       if (mimeType != null) 'mime_type': mimeType,
       if (entityType != null) 'entity_type': entityType,
@@ -767,105 +764,6 @@ class CloudreveApi {
   /// 更新用户设置（官方 PATCH /user/setting，只提交改动字段）。
   Future<void> patchUserSettings(Map<String, dynamic> settings) async {
     await _patch('user/setting', data: settings);
-  }
-
-  /// 列出存储策略（官方 POST /admin/policy，管理员可用）。
-  Future<List<Map<String, dynamic>>> listStoragePolicies() async {
-    final data = await _post('admin/policy', data: {
-      'page': 1,
-      'page_size': 100,
-      'order_by': '',
-      'order_direction': 'desc',
-      'conditions': <String, dynamic>{},
-    });
-    List<dynamic>? rows;
-    if (data is List) {
-      rows = data;
-    } else if (data is Map) {
-      final v = data['policies'] ?? data['rows'] ?? data['data'];
-      if (v is List) rows = v;
-    }
-    return (rows ?? const [])
-        .whereType<Map>()
-        .map((e) => e.cast<String, dynamic>())
-        .toList();
-  }
-
-  /// 上传单个分片（适用于本地存储或 relay 模式）。
-  Future<void> uploadChunk({
-    required String sessionId,
-    required int index,
-    required List<int> bytes,
-    CancelToken? cancelToken,
-    ProgressCallback? onSendProgress,
-  }) async {
-    final Options options = Options(
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': '${bytes.length}',
-      },
-      sendTimeout: const Duration(minutes: 10),
-      receiveTimeout: const Duration(minutes: 5),
-    );
-    await _ensureFreshToken();
-    try {
-      final resp = await dio.post<dynamic>(
-        'file/upload/$sessionId/$index',
-        data: bytes,
-        options: options,
-        cancelToken: cancelToken,
-        onSendProgress: onSendProgress,
-      );
-      _unwrap(resp);
-    } on DioException catch (e) {
-      if (cancelToken?.isCancelled == true) rethrow;
-      if (e.response?.statusCode == 401 && await _tryRefresh()) {
-        final resp = await dio.post<dynamic>(
-          'file/upload/$sessionId/$index',
-          data: bytes,
-          options: options,
-          cancelToken: cancelToken,
-          onSendProgress: onSendProgress,
-        );
-        _unwrap(resp);
-        return;
-      }
-      _logError('file/upload/$sessionId/$index', e);
-      throw toApiException(e);
-    } catch (e) {
-      _logError('file/upload/$sessionId/$index', e);
-      throw toApiException(e);
-    }
-  }
-
-  /// 删除文件 / 文件夹。
-  ///
-  /// [unlink]：保留物理文件，仅解除引用（需用户组开启“高级删除选项”）。
-  /// [skipSoftDelete]：为 true 时跳过回收站直接彻底删除；
-  /// 为 false 时移入回收站（若站点回收站可用）。
-  Future<void> deleteFiles({
-    required List<String> uris,
-    bool unlink = false,
-    bool skipSoftDelete = false,
-  }) async {
-    await _delete('file', data: {
-      'uris': uris,
-      'unlink': unlink,
-      'skip_soft_delete': skipSoftDelete,
-    });
-  }
-
-  /// 从回收站恢复到原位置。
-  Future<void> restoreFiles({required List<String> uris}) async {
-    await _post('file/restore', data: {'uris': uris});
-  }
-
-  /// 删除上传会话（取消或失败清理时使用）。
-  Future<void> deleteUploadSession({
-    required String id,
-    required String uri,
-  }) async {
-    await _delete('file/upload', data: {'id': id, 'uri': uri});
   }
 
   // ---------- 管理面板（路径与官方前端 src/api/api.ts 保持一致） ----------
