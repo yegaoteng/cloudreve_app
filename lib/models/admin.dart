@@ -187,12 +187,20 @@ class AdminSettingField {
   final AdminSettingKind kind;
   final List<String> options;
 
+  /// 官方 NoMarginHelperText 的说明文字。
+  final String helper;
+
+  /// 官方多行文本框（自定义 HTML / 模板 / JSON 配置）。
+  final bool multiline;
+
   const AdminSettingField(
     this.key,
     this.label,
     this.group, {
     this.kind = AdminSettingKind.text,
     this.options = const [],
+    this.helper = '',
+    this.multiline = false,
   });
 
   bool get isBoolean => kind == AdminSettingKind.boolean;

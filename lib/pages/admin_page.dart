@@ -7,6 +7,7 @@ import '../core/i18n/app_localizations.dart';
 import '../core/network/api_exception.dart';
 import '../core/i18n/admin_zh.dart';
 import '../core/i18n/admin_form_zh.dart';
+import '../core/i18n/admin_official_zh.dart';
 import 'admin_edit_page.dart';
 import '../core/network/fixed_site.dart';
 import '../core/theme/app_colors.dart';
@@ -1316,182 +1317,27 @@ class _AdminRow extends StatelessWidget {
 
 /// 参数设置：官方 Settings.tsx 全部分组的 settings key（含官方未直译为组件的输入项）。
 /// 每个 key 都可编辑；类型按官方输入控件推断（开关 / 数字 / 下拉 / 文本）。
-const List<AdminSettingField> _settingFields = [
-  AdminSettingField('siteName', '站点名称', '站点信息'),
-  AdminSettingField('siteDes', '站点描述', '站点信息'),
-  AdminSettingField('siteURL', '站点 URL', '站点信息'),
-  AdminSettingField('siteScript', '站点脚本', '站点信息'),
-  AdminSettingField('pwa_small_icon', 'PWA 小图标', '站点信息'),
-  AdminSettingField('pwa_medium_icon', 'PWA 中图标', '站点信息'),
-  AdminSettingField('pwa_large_icon', 'PWA 大图标', '站点信息', kind: AdminSettingKind.number),
-  AdminSettingField('site_logo', 'LOGO', '站点信息', kind: AdminSettingKind.number),
-  AdminSettingField('site_logo_light', '亮色 LOGO', '站点信息', kind: AdminSettingKind.number),
-  AdminSettingField('tos_url', '服务条款地址', '站点信息'),
-  AdminSettingField('privacy_policy_url', '隐私政策地址', '站点信息'),
-  AdminSettingField('show_app_promotion', '显示应用推广', '站点信息', kind: AdminSettingKind.boolean),
-  AdminSettingField('show_desktop_app_promotion', '显示桌面应用推广', '站点信息', kind: AdminSettingKind.boolean),
-  AdminSettingField('register_enabled', '开放注册', '用户会话', kind: AdminSettingKind.boolean),
-  AdminSettingField('email_active', '启用邮件激活', '用户会话', kind: AdminSettingKind.boolean),
-  AdminSettingField('default_group', '默认用户组', '用户会话'),
-  AdminSettingField('authn_enabled', '启用通行密钥', '用户会话', kind: AdminSettingKind.boolean),
-  AdminSettingField('expose_user_email', '公开用户邮箱', '用户会话', kind: AdminSettingKind.boolean),
-  AdminSettingField('avatar_path', '头像路径', '用户会话'),
-  AdminSettingField('avatar_size', '头像大小', '用户会话', kind: AdminSettingKind.number),
-  AdminSettingField('avatar_size_l', '大头像大小', '用户会话', kind: AdminSettingKind.number),
-  AdminSettingField('gravatar_server', 'Gravatar 服务器', '用户会话'),
-  AdminSettingField('login_captcha', '登录验证码', '验证码', kind: AdminSettingKind.boolean),
-  AdminSettingField('reg_captcha', '注册验证码', '验证码', kind: AdminSettingKind.boolean),
-  AdminSettingField('forget_captcha', '找回密码验证码', '验证码', kind: AdminSettingKind.boolean),
-  AdminSettingField('captcha_type', '验证码类型', '验证码', kind: AdminSettingKind.select, options: ["normal", "recaptcha", "turnstile", "cap", "tcaptcha"]),
-  AdminSettingField('captcha_mode', '验证码模式', '验证码', kind: AdminSettingKind.select, options: ["normal", "easy", "hard"]),
-  AdminSettingField('captcha_ComplexOfNoiseText', 'captcha_ComplexOfNoiseText', '验证码'),
-  AdminSettingField('captcha_ComplexOfNoiseDot', 'captcha_ComplexOfNoiseDot', '验证码'),
-  AdminSettingField('captcha_IsShowHollowLine', 'captcha_IsShowHollowLine', '验证码', kind: AdminSettingKind.boolean),
-  AdminSettingField('captcha_IsShowNoiseDot', 'captcha_IsShowNoiseDot', '验证码', kind: AdminSettingKind.boolean),
-  AdminSettingField('captcha_IsShowNoiseText', 'captcha_IsShowNoiseText', '验证码', kind: AdminSettingKind.boolean),
-  AdminSettingField('captcha_IsShowSlimeLine', 'captcha_IsShowSlimeLine', '验证码', kind: AdminSettingKind.boolean),
-  AdminSettingField('captcha_IsShowSineLine', 'captcha_IsShowSineLine', '验证码', kind: AdminSettingKind.boolean),
-  AdminSettingField('captcha_CaptchaLen', '验证码长度', '验证码', kind: AdminSettingKind.number),
-  AdminSettingField('captcha_ReCaptchaKey', 'reCAPTCHA Site Key', '验证码'),
-  AdminSettingField('captcha_ReCaptchaSecret', 'reCAPTCHA Secret', '验证码'),
-  AdminSettingField('captcha_turnstile_site_key', 'Turnstile Site Key', '验证码'),
-  AdminSettingField('captcha_turnstile_site_secret', 'Turnstile Secret', '验证码'),
-  AdminSettingField('captcha_cap_instance_url', 'Cap 实例地址', '验证码'),
-  AdminSettingField('captcha_cap_site_key', 'Cap Site Key', '验证码'),
-  AdminSettingField('captcha_cap_secret_key', 'Cap Secret Key', '验证码'),
-  AdminSettingField('captcha_cap_asset_server', 'Cap 资源服务器', '验证码'),
-  AdminSettingField('maxEditSize', '最大编辑大小', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('cron_trash_bin_collect', 'cron_trash_bin_collect', '文件系统'),
-  AdminSettingField('cron_entity_collect', 'cron_entity_collect', '文件系统'),
-  AdminSettingField('public_resource_maxage', 'public_resource_maxage', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('use_cursor_pagination', '游标分页', '文件系统', kind: AdminSettingKind.boolean),
-  AdminSettingField('max_page_size', '最大分页大小', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('max_recursive_searched_folder', 'max_recursive_searched_folder', '文件系统'),
-  AdminSettingField('max_batched_file', '最大批量文件数', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('map_provider', '地图提供商', '文件系统', kind: AdminSettingKind.select, options: ["mapbox", "google"]),
-  AdminSettingField('map_google_tile_type', 'map_google_tile_type', '文件系统'),
-  AdminSettingField('map_mapbox_ak', 'map_mapbox_ak', '文件系统'),
-  AdminSettingField('mime_mapping', 'mime_mapping', '文件系统'),
-  AdminSettingField('explorer_category_image_query', 'explorer_category_image_query', '文件系统'),
-  AdminSettingField('explorer_category_video_query', 'explorer_category_video_query', '文件系统'),
-  AdminSettingField('explorer_category_audio_query', 'explorer_category_audio_query', '文件系统'),
-  AdminSettingField('explorer_category_document_query', 'explorer_category_document_query', '文件系统'),
-  AdminSettingField('archive_timeout', 'archive_timeout', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('upload_session_timeout', 'upload_session_timeout', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('slave_api_timeout', 'slave_api_timeout', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('folder_props_timeout', 'folder_props_timeout', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('chunk_retries', 'chunk_retries', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('use_temp_chunk_buffer', 'use_temp_chunk_buffer', '文件系统', kind: AdminSettingKind.boolean),
-  AdminSettingField('max_parallel_transfer', 'max_parallel_transfer', '文件系统'),
-  AdminSettingField('cron_oauth_cred_refresh', 'cron_oauth_cred_refresh', '文件系统'),
-  AdminSettingField('viewer_session_timeout', 'viewer_session_timeout', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('entity_url_default_ttl', 'entity_url_default_ttl', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('entity_url_cache_margin', 'entity_url_cache_margin', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('encrypt_master_key_vault', 'encrypt_master_key_vault', '文件系统'),
-  AdminSettingField('encrypt_master_key_file', 'encrypt_master_key_file', '文件系统'),
-  AdminSettingField('show_encryption_status', '显示加密状态', '文件系统', kind: AdminSettingKind.boolean),
-  AdminSettingField('fs_event_push_enabled', 'fs_event_push_enabled', '文件系统', kind: AdminSettingKind.boolean),
-  AdminSettingField('fs_event_push_max_age', 'fs_event_push_max_age', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('fs_event_push_debounce', 'fs_event_push_debounce', '文件系统', kind: AdminSettingKind.number),
-  AdminSettingField('fts_enabled', '全文搜索', '文件系统', kind: AdminSettingKind.boolean),
-  AdminSettingField('fts_meilisearch_host', 'fts_meilisearch_host', '文件系统'),
-  AdminSettingField('fts_meilisearch_key', 'fts_meilisearch_key', '文件系统'),
-  AdminSettingField('fts_meilisearch_index', 'fts_meilisearch_index', '文件系统'),
-  AdminSettingField('thumb_width', '缩略图宽度', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_height', '缩略图高度', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_entity_suffix', '缩略图后缀', '媒体处理'),
-  AdminSettingField('thumb_encode_method', '缩略图编码', '媒体处理', kind: AdminSettingKind.select, options: ["jpg", "png", "webp"]),
-  AdminSettingField('thumb_gc_after_gen', '生成后回收', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('thumb_encode_quality', '缩略图质量', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_builtin_enabled', 'thumb_builtin_enabled', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('thumb_builtin_max_size', 'thumb_builtin_max_size', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_vips_max_size', 'thumb_vips_max_size', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_vips_enabled', 'thumb_vips_enabled', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('thumb_vips_exts', 'thumb_vips_exts', '媒体处理'),
-  AdminSettingField('thumb_ffmpeg_enabled', 'thumb_ffmpeg_enabled', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('thumb_vips_path', 'thumb_vips_path', '媒体处理'),
-  AdminSettingField('thumb_ffmpeg_path', 'thumb_ffmpeg_path', '媒体处理'),
-  AdminSettingField('thumb_ffmpeg_max_size', 'thumb_ffmpeg_max_size', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_ffmpeg_exts', 'thumb_ffmpeg_exts', '媒体处理'),
-  AdminSettingField('thumb_ffmpeg_seek', 'thumb_ffmpeg_seek', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_ffmpeg_extra_args', 'thumb_ffmpeg_extra_args', '媒体处理'),
-  AdminSettingField('thumb_libreoffice_path', 'thumb_libreoffice_path', '媒体处理'),
-  AdminSettingField('thumb_libreoffice_max_size', 'thumb_libreoffice_max_size', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_libreoffice_enabled', 'thumb_libreoffice_enabled', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('thumb_libreoffice_exts', 'thumb_libreoffice_exts', '媒体处理'),
-  AdminSettingField('thumb_music_cover_enabled', 'thumb_music_cover_enabled', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('thumb_music_cover_exts', 'thumb_music_cover_exts', '媒体处理'),
-  AdminSettingField('thumb_music_cover_max_size', 'thumb_music_cover_max_size', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_libraw_path', 'thumb_libraw_path', '媒体处理'),
-  AdminSettingField('thumb_libraw_max_size', 'thumb_libraw_max_size', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('thumb_libraw_enabled', 'thumb_libraw_enabled', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('thumb_libraw_exts', 'thumb_libraw_exts', '媒体处理'),
-  AdminSettingField('media_meta_exif', 'EXIF 提取', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('media_meta_exif_size_local', 'media_meta_exif_size_local', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('media_meta_exif_size_remote', 'media_meta_exif_size_remote', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('media_meta_exif_brute_force', 'media_meta_exif_brute_force', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('media_meta_music', 'media_meta_music', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('media_meta_music_size_local', 'media_meta_music_size_local', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('media_exif_music_size_remote', 'media_exif_music_size_remote', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('media_meta_ffprobe', '媒体信息提取', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('media_meta_ffprobe_path', 'media_meta_ffprobe_path', '媒体处理'),
-  AdminSettingField('media_meta_ffprobe_size_local', 'media_meta_ffprobe_size_local', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('media_meta_ffprobe_size_remote', 'media_meta_ffprobe_size_remote', '媒体处理', kind: AdminSettingKind.number),
-  AdminSettingField('media_meta_geocoding', '地理编码', '媒体处理', kind: AdminSettingKind.boolean),
-  AdminSettingField('media_meta_geocoding_mapbox_ak', 'media_meta_geocoding_mapbox_ak', '媒体处理'),
-  AdminSettingField('mail_keepalive', '邮件连接池', '邮件', kind: AdminSettingKind.boolean),
-  AdminSettingField('fromAdress', '发件地址', '邮件'),
-  AdminSettingField('smtpHost', 'SMTP 主机', '邮件'),
-  AdminSettingField('smtpPort', 'SMTP 端口', '邮件', kind: AdminSettingKind.number),
-  AdminSettingField('replyTo', '回信地址', '邮件'),
-  AdminSettingField('smtpUser', 'SMTP 用户', '邮件'),
-  AdminSettingField('smtpPass', 'SMTP 密码', '邮件'),
-  AdminSettingField('smtpEncryption', 'SMTP 加密', '邮件', kind: AdminSettingKind.select, options: ["none", "ssl", "tls"]),
-  AdminSettingField('fromName', '发件人名称', '邮件'),
-  AdminSettingField('mail_activation_template', '激活邮件模板', '邮件'),
-  AdminSettingField('mail_reset_template', '重置邮件模板', '邮件'),
-  AdminSettingField('theme_options', '主题选项', '外观'),
-  AdminSettingField('defaultTheme', '默认主题', '外观'),
-  AdminSettingField('custom_nav_items', '自定义导航项', '外观'),
-  AdminSettingField('headless_footer_html', '页脚 HTML', '外观'),
-  AdminSettingField('headless_bottom_html', '底部 HTML', '外观'),
-  AdminSettingField('sidebar_bottom_html', '侧栏底部 HTML', '外观'),
-  AdminSettingField('temp_path', '临时目录', '服务器'),
-  AdminSettingField('siteID', '站点 ID', '服务器'),
-  AdminSettingField('cron_garbage_collect', 'cron_garbage_collect', '服务器', kind: AdminSettingKind.number),
-  AdminSettingField('hash_id_salt', 'Hash ID 盐', '服务器'),
-  AdminSettingField('access_token_ttl', 'Access Token 有效期', '服务器', kind: AdminSettingKind.number),
-  AdminSettingField('refresh_token_ttl', 'Refresh Token 有效期', '服务器', kind: AdminSettingKind.number),
-  AdminSettingField('queue_io_intense_worker_num', 'queue_io_intense_worker_num', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_io_intense_max_execution', 'queue_io_intense_max_execution', '队列'),
-  AdminSettingField('queue_io_intense_backoff_factor', 'queue_io_intense_backoff_factor', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_io_intense_backoff_max_duration', 'queue_io_intense_backoff_max_duration', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_io_intense_max_retry', 'queue_io_intense_max_retry', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_io_intense_retry_delay', 'queue_io_intense_retry_delay', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_media_meta_worker_num', 'queue_media_meta_worker_num', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_media_meta_max_execution', 'queue_media_meta_max_execution', '队列'),
-  AdminSettingField('queue_media_meta_backoff_factor', 'queue_media_meta_backoff_factor', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_media_meta_backoff_max_duration', 'queue_media_meta_backoff_max_duration', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_media_meta_max_retry', 'queue_media_meta_max_retry', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_media_meta_retry_delay', 'queue_media_meta_retry_delay', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_recycle_worker_num', 'queue_recycle_worker_num', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_recycle_max_execution', 'queue_recycle_max_execution', '队列'),
-  AdminSettingField('queue_recycle_backoff_factor', 'queue_recycle_backoff_factor', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_recycle_backoff_max_duration', 'queue_recycle_backoff_max_duration', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_recycle_max_retry', 'queue_recycle_max_retry', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_recycle_retry_delay', 'queue_recycle_retry_delay', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_thumb_worker_num', 'queue_thumb_worker_num', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_thumb_max_execution', 'queue_thumb_max_execution', '队列'),
-  AdminSettingField('queue_thumb_backoff_factor', 'queue_thumb_backoff_factor', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_thumb_backoff_max_duration', 'queue_thumb_backoff_max_duration', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_thumb_max_retry', 'queue_thumb_max_retry', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_thumb_retry_delay', 'queue_thumb_retry_delay', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_remote_download_worker_num', 'queue_remote_download_worker_num', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_remote_download_max_execution', 'queue_remote_download_max_execution', '队列'),
-  AdminSettingField('queue_remote_download_backoff_factor', 'queue_remote_download_backoff_factor', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_remote_download_backoff_max_duration', 'queue_remote_download_backoff_max_duration', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_remote_download_max_retry', 'queue_remote_download_max_retry', '队列', kind: AdminSettingKind.number),
-  AdminSettingField('queue_remote_download_retry_delay', 'queue_remote_download_retry_delay', '队列', kind: AdminSettingKind.number),
+/// 参数设置：全部字段、中文标签、说明文字与控件类型都来自官方
+/// `Settings.tsx` 的 SettingsWrapper keys + settings_sections 组件 +
+/// zh-CN/dashboard.json 语言包（见 admin_official_zh.dart）。
+final List<AdminSettingField> _settingFields = [
+  for (final s in officialSettings)
+    AdminSettingField(
+      s.key,
+      s.label,
+      s.group,
+      kind: switch (s.kind) {
+        OfficialSettingKind.boolean => AdminSettingKind.boolean,
+        OfficialSettingKind.select => AdminSettingKind.select,
+        OfficialSettingKind.number ||
+        OfficialSettingKind.size => AdminSettingKind.number,
+        OfficialSettingKind.text ||
+        OfficialSettingKind.longtext => AdminSettingKind.text,
+      },
+      options: s.options,
+      helper: s.helper,
+      multiline: s.kind == OfficialSettingKind.longtext,
+    ),
 ];
 
 /// 官方后台各设置分区的标题与字段顺序。
@@ -1509,19 +1355,19 @@ class _OfficialSection {
 const Map<String, List<_OfficialSection>> _officialSections = {
   '站点信息': [
     _OfficialSection('基本信息', [
-      'siteName', 'siteDes', 'siteURL', 'siteScript'
+      'siteName', 'siteDes', 'siteURL', 'siteScript',
+      'tos_url', 'privacy_policy_url'
     ]),
-    _OfficialSection('品牌标识', [
+    _OfficialSection('图标', [
       'site_logo', 'site_logo_light', 'pwa_small_icon', 'pwa_medium_icon',
       'pwa_large_icon'
     ]),
-    _OfficialSection('条款与政策', ['tos_url', 'privacy_policy_url']),
     _OfficialSection('应用推广', [
       'show_app_promotion', 'show_desktop_app_promotion'
     ]),
   ],
   '用户会话': [
-    _OfficialSection('账户管理', [
+    _OfficialSection('注册与登录', [
       'register_enabled', 'email_active', 'authn_enabled',
       'expose_user_email', 'default_group'
     ]),
@@ -1533,13 +1379,13 @@ const Map<String, List<_OfficialSection>> _officialSections = {
     _OfficialSection('验证码', [
       'login_captcha', 'reg_captcha', 'forget_captcha', 'captcha_type'
     ]),
-    _OfficialSection('验证码提供商', [
+    _OfficialSection('验证码类型', [
       'captcha_ReCaptchaKey', 'captcha_ReCaptchaSecret',
       'captcha_turnstile_site_key', 'captcha_turnstile_site_secret',
       'captcha_cap_instance_url', 'captcha_cap_site_key',
       'captcha_cap_secret_key', 'captcha_cap_asset_server'
     ]),
-    _OfficialSection('图形验证码', [
+    _OfficialSection('验证码的形式', [
       'captcha_mode', 'captcha_CaptchaLen', 'captcha_ComplexOfNoiseText',
       'captcha_ComplexOfNoiseDot', 'captcha_IsShowHollowLine',
       'captcha_IsShowNoiseDot', 'captcha_IsShowNoiseText',
@@ -1547,7 +1393,7 @@ const Map<String, List<_OfficialSection>> _officialSections = {
     ]),
   ],
   '媒体处理': [
-    _OfficialSection('缩略图基础', [
+    _OfficialSection('缩略图', [
       'thumb_width', 'thumb_height', 'thumb_entity_suffix',
       'thumb_encode_method', 'thumb_encode_quality', 'thumb_gc_after_gen'
     ]),
@@ -1563,7 +1409,7 @@ const Map<String, List<_OfficialSection>> _officialSections = {
       'thumb_libraw_enabled', 'thumb_libraw_path', 'thumb_libraw_max_size',
       'thumb_libraw_exts'
     ]),
-    _OfficialSection('媒体元数据', [
+    _OfficialSection('媒体信息提取', [
       'media_meta_exif', 'media_meta_exif_size_local',
       'media_meta_exif_size_remote', 'media_meta_exif_brute_force',
       'media_meta_music', 'media_meta_music_size_local',
@@ -1574,7 +1420,7 @@ const Map<String, List<_OfficialSection>> _officialSections = {
     ]),
   ],
   '邮件': [
-    _OfficialSection('SMTP', [
+    _OfficialSection('发信', [
       'fromName', 'fromAdress', 'smtpHost', 'smtpPort', 'smtpUser',
       'smtpPass', 'replyTo', 'smtpEncryption', 'mail_keepalive'
     ]),
@@ -1584,7 +1430,7 @@ const Map<String, List<_OfficialSection>> _officialSections = {
   ],
   '外观': [
     _OfficialSection('主题选项', ['theme_options', 'defaultTheme']),
-    _OfficialSection('自定义', [
+    _OfficialSection('自定义 HTML', [
       'custom_nav_items', 'headless_footer_html',
       'headless_bottom_html', 'sidebar_bottom_html'
     ]),
@@ -1647,7 +1493,7 @@ const Map<String, List<_OfficialSection>> _officialSections = {
     ]),
   ],
   '服务器': [
-    _OfficialSection('服务器', [
+    _OfficialSection('服务器设置', [
       'temp_path', 'siteID', 'hash_id_salt',
       'access_token_ttl', 'refresh_token_ttl', 'cron_garbage_collect'
     ]),
@@ -1801,10 +1647,12 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
         child = LiquidSwitchTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          title: Text(adminKeyLabel(field.key),
+          title: Text(field.label,
               style: const TextStyle(fontSize: 13)),
-          subtitle: Text('${field.group} · ${adminKeyLabel(field.key)}',
-              style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+          subtitle: field.helper.isEmpty
+              ? null
+              : Text(field.helper,
+                  style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
           value: _boolValue(field.key),
           onChanged: (v) => _set(field.key, v ? 'true' : 'false'),
         );
@@ -1817,7 +1665,7 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(adminKeyLabel(field.key),
+              Text(field.label,
                   style: const TextStyle(fontSize: 13)),
               const SizedBox(height: 4),
               DropdownButtonFormField<String>(
@@ -1831,24 +1679,19 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
                   for (final option in options)
                     DropdownMenuItem(
                       value: option,
-                      child: Text(adminOptionLabel(option)),
+                      child: Text(officialOptionLabels[option] ?? adminOptionLabel(option)),
                     ),
                 ],
                 onChanged: (v) => _set(field.key, v ?? ''),
               ),
-              Text('${field.group} · ${adminKeyLabel(field.key)}',
+              Text(field.helper,
                   style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
             ],
           ),
         );
         break;
       default:
-        final long = field.key.contains('html') ||
-            field.key.contains('template') ||
-            field.key.contains('query') ||
-            field.key.contains('mapping') ||
-            field.key.contains('options') ||
-            field.key.contains('items');
+        final long = field.multiline;
         child = Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: TextField(
@@ -1858,8 +1701,8 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
                 : TextInputType.text,
             maxLines: long ? 3 : 1,
             decoration: InputDecoration(
-              labelText: adminKeyLabel(field.key),
-              helperText: '${field.group} · ${adminKeyLabel(field.key)}',
+              labelText: field.label,
+              helperText: field.helper,
               helperStyle: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
               isDense: true,
               border: const OutlineInputBorder(),
