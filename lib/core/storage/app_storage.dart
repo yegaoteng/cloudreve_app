@@ -30,6 +30,10 @@ class AppStorage {
   static const _kFolderClickAction = 'user_folder_click_action';
   static const _kPreferredTheme = 'user_preferred_theme';
   static const _kUpdateLastCheckAt = 'update_last_check_at';
+  static const _kBackgroundEnabled = 'background_enabled';
+  static const _kBackgroundPath = 'background_path';
+  static const _kBackgroundDim = 'background_dim';
+  static const _kBackgroundBlur = 'background_blur';
 
   AppStorage(this._prefs, this._secure);
 
@@ -38,6 +42,21 @@ class AppStorage {
     const secure = FlutterSecureStorage();
     return AppStorage(prefs, secure);
   }
+
+  // ---------- 自定义背景图 ----------
+  bool getBackgroundEnabled() =>
+      _prefs.getBool(_kBackgroundEnabled) ?? false;
+  Future<void> setBackgroundEnabled(bool v) =>
+      _prefs.setBool(_kBackgroundEnabled, v);
+  String getBackgroundPath() => _prefs.getString(_kBackgroundPath) ?? '';
+  Future<void> setBackgroundPath(String v) =>
+      _prefs.setString(_kBackgroundPath, v);
+  double getBackgroundDim() => _prefs.getDouble(_kBackgroundDim) ?? 0.25;
+  Future<void> setBackgroundDim(double v) =>
+      _prefs.setDouble(_kBackgroundDim, v);
+  double getBackgroundBlur() => _prefs.getDouble(_kBackgroundBlur) ?? 0;
+  Future<void> setBackgroundBlur(double v) =>
+      _prefs.setDouble(_kBackgroundBlur, v);
 
   // ---------- 主题 ----------
   String getThemeMode() => _prefs.getString(_kThemeMode) ?? 'system';

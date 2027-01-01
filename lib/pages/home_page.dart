@@ -38,7 +38,7 @@ import '../widgets/popup/file_operations_popup.dart';
 import '../widgets/popup/more_menu_popup.dart';
 import '../widgets/popup/sort_popup.dart';
 import '../widgets/popup/user_menu_popup.dart';
-import '../widgets/popup/switch_policy_dialog.dart';
+import '../widgets/popup/switch_policy_popup.dart';
 import 'user_settings_page.dart';
 import '../widgets/sheet/share_create_sheet.dart';
 import '../widgets/viewer/image_viewer.dart';
@@ -51,7 +51,7 @@ import '../widgets/popup/file_context_menu.dart';
 import '../widgets/popup/remote_download_dialog.dart';
 import 'workflow_tasks_page.dart';
 import '../widgets/sheet/file_properties_sheet.dart';
-import 'admin_page.dart';
+import 'admin_webview_page.dart';
 import 'downloads_page.dart';
 import 'my_shares_page.dart';
 import 'settings_hub_page.dart';
@@ -681,7 +681,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         break;
       case UserMenuAction.managePanel:
         Navigator.of(context).push(
-          appPageRoute(builder: (_) => const AdminPage()),
+          appPageRoute(builder: (_) => const AdminWebViewPage()),
         );
         break;
       case UserMenuAction.settings:
@@ -1389,7 +1389,8 @@ class _HomePageState extends ConsumerState<HomePage> {
         _refresh();
         break;
       case MoreMenuAction.switchPolicy:
-        showSwitchPolicyDialog(context);
+        // 与右上角「+」菜单同款悬浮窗，锚在加号按钮下方。
+        showSwitchPolicyPopup(context, anchorKey: _addMenuKey);
         break;
       case MoreMenuAction.pin:
         _toast(tr('固定到侧边栏功能暂未实现'));

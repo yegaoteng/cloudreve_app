@@ -9,7 +9,10 @@ import 'core/network/fixed_site.dart';
 import 'core/network/tls_override.dart';
 import 'core/storage/app_storage.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/app_colors.dart';
 import 'core/theme/circle_reveal.dart';
+import 'providers/background_provider.dart';
+import 'widgets/common/app_background.dart';
 import 'pages/root_page.dart';
 import 'providers/settings_provider.dart';
 import 'providers/site_config_provider.dart';
@@ -51,13 +54,27 @@ class CloudreveApp extends ConsumerWidget {
     // 供没有 BuildContext 的代码取当前语言文案。
     appL10n = AppLocalizations(locale);
 
+    // 启用自定义背景图时，把主题底色改成半透明，让背景图透出来。
+    final background = ref.watch(backgroundProvider);
+    ThemeData withBackground(ThemeData base, Brightness brightness) {
+      if (!background.hasImage) return base;
+      final colors = brightness == Brightness.dark
+          ? AppColors.dark.translucent(true)
+          : AppColors.light.translucent(false);
+      return base.copyWith(
+        extensions: [colors],
+        scaffoldBackgroundColor: Colors.transparent,
+        canvasColor: Colors.transparent,
+      );
+    }
+
     return MaterialApp(
       // 语言切换时整体重建一次，保证所有页面立即换成新语言。
       key: ValueKey('app-${locale.languageCode}'),
       title: config?.title ?? fixedSite.name,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(config),
-      darkTheme: AppTheme.dark(config),
+      theme: withBackground(AppTheme.light(config), Brightness.light),
+      darkTheme: withBackground(AppTheme.dark(config), Brightness.dark),
       themeMode: themeModeFromString(settings.themeMode),
       // 界面语言：跟随系统 / 简体中文 / English。
       locale: locale,
@@ -74,7 +91,9 @@ class CloudreveApp extends ConsumerWidget {
       // 圆形扩散换肤只作用于这块内容区域，弹窗与提示条不受影响。
       home: CircleRevealScope(
         controller: ref.watch(circleRevealControllerProvider),
-        child: const UpdateDownloadWatcher(child: RootPage()),
+        child: const AppBackground(
+          child: UpdateDownloadWatcher(child: RootPage()),
+        ),
       ),
     );
   }

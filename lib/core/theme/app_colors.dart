@@ -73,6 +73,29 @@ class AppColors extends ThemeExtension<AppColors> {
     textFaint: Color(0xFF6E6E6E),
   );
 
+  /// 启用自定义背景图时的半透明变体：让背景图能透出来，
+  /// 同时保留足够的底色对比度保证文字可读。
+  AppColors translucent(bool dark) => AppColors(
+        headerBg: (dark ? const Color(0xFF1E1E1E) : const Color(0xFFF3F4F6))
+            .withAlpha(190),
+        contentBg: (dark ? const Color(0xFF121212) : const Color(0xFFFFFFFF))
+            .withAlpha(160),
+        surface: (dark ? const Color(0xFF1E1E1E) : const Color(0xFFFFFFFF))
+            .withAlpha(215),
+        surfaceMuted:
+            (dark ? const Color(0xFF2A2A2A) : const Color(0xFFF5F5F5))
+                .withAlpha(170),
+        border: (dark ? const Color(0xFF383838) : const Color(0xFFEEEEEE))
+            .withAlpha(170),
+        toolbarBorder:
+            (dark ? const Color(0xFF383838) : const Color(0xFFE5E7EB))
+                .withAlpha(170),
+        textPrimary: textPrimary,
+        textSecondary: textSecondary,
+        textMuted: textMuted,
+        textFaint: textFaint,
+      );
+
   @override
   AppColors copyWith({
     Color? headerBg,

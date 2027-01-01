@@ -11,6 +11,7 @@ import '../providers/settings_provider.dart';
 import '../core/theme/app_colors.dart';
 import '../widgets/common/section_title.dart';
 import '../widgets/common/settings_card.dart';
+import '../widgets/settings/background_setting_card.dart';
 import '../widgets/settings/language_setting_row.dart';
 import '../widgets/settings/segmented_slider.dart';
 import '../widgets/settings/theme_setting_row.dart';
@@ -99,6 +100,8 @@ class SettingsHubPage extends ConsumerWidget {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          const BackgroundSettingCard(),
           const SizedBox(height: 20),
           SectionTitle.settings(l10n.t('连接源')),
           SettingsCard(
