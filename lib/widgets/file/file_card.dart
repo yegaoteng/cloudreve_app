@@ -89,7 +89,8 @@ class FileCard extends ConsumerWidget {
     return FrostedSurface(
       borderRadius: BorderRadius.circular(10),
       blur: 16,
-      alpha: liquid ? 38 : 0,
+      alpha: liquid ? 72 : 0,
+      tintOnly: true,
       child: Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
@@ -105,7 +106,7 @@ class FileCard extends ConsumerWidget {
         color: liquid ? Colors.white.withAlpha(30) : context.appColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: context.appColors.border),
+          side: BorderSide(color: liquid ? Colors.white : context.appColors.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(

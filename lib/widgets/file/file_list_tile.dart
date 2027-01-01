@@ -52,7 +52,8 @@ class FileListTile extends ConsumerWidget {
     return FrostedSurface(
       borderRadius: BorderRadius.circular(10),
       blur: 14,
-      alpha: liquid ? 28 : 0,
+      alpha: liquid ? 82 : 0,
+      tintOnly: true,
       child: InstantInk(
       onTap: onSelect,
       onDoubleTap: onOpen,

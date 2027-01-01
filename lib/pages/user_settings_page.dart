@@ -11,6 +11,7 @@ import '../core/theme/app_colors.dart';
 import '../providers/api_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
+import '../widgets/common/avatar_crop_dialog.dart';
 import '../widgets/common/user_avatar.dart';
 import '../widgets/liquid_glass/liquid_glass.dart';
 import '../widgets/settings/segmented_slider.dart';
@@ -141,12 +142,13 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
         final path = picked?.files.single.path;
         if (path == null) return;
         final bytes = await File(path).readAsBytes();
-        final ext = path.split('.').last.toLowerCase();
-        final mime = ext == 'png'
-            ? 'image/png'
-            : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+        // 与官方网页端一致：上传前先弹「裁剪头像」，取圆形裁剪结果。
+        if (!mounted) return;
+        final cropped = await showAvatarCropDialog(
+            context, Uint8List.fromList(bytes));
+        if (cropped == null) return;
         await api.uploadUserAvatar(
-            bytes: Uint8List.fromList(bytes), contentType: mime);
+            bytes: cropped, contentType: 'image/png');
       } else {
         await api.uploadUserAvatar();
       }
@@ -190,7 +192,11 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
           IconButton(
             tooltip: '刷新',
             icon: Icon(Icons.refresh, color: context.appColors.textPrimary),
-            onPressed: _load,
+            onPressed: () {
+              // 刷新时连头像一起重新取（版本号变化使缓存失效）。
+              avatarRevision.value++;
+              _load();
+            },
           ),
         ],
         bottom: PreferredSize(

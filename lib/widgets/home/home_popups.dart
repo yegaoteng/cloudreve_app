@@ -22,7 +22,7 @@ Future<void> showHomeSidebar(
   required GlobalKey anchorKey,
   required ValueChanged<FileItem> onNavigate,
   required VoidCallback onPlaceholder,
-  required VoidCallback onCycleTheme,
+  required ValueChanged<Offset> onCycleTheme,
   required ValueChanged<FileCategory> onCategory,
   required VoidCallback onDownloads,
   required VoidCallback onTrash,

@@ -50,6 +50,7 @@ import '../widgets/popup/file_context_menu.dart';
 import '../widgets/popup/remote_download_dialog.dart';
 import 'workflow_tasks_page.dart';
 import '../widgets/sheet/file_properties_sheet.dart';
+import '../core/theme/circle_reveal.dart';
 import 'admin_page.dart';
 import 'downloads_page.dart';
 import 'my_shares_page.dart';
@@ -584,14 +585,21 @@ class _HomePageState extends ConsumerState<HomePage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  void _cycleTheme() {
+  Future<void> _cycleTheme(Offset origin) async {
     final current = ref.read(settingsProvider).themeMode;
     final next = current == 'system'
         ? 'light'
         : current == 'light'
             ? 'dark'
             : 'system';
-    ref.read(settingsProvider.notifier).setThemeMode(next);
+    // 先收起侧边栏，再按圆形扩散换肤（不支特殊效果时自动退化为直接切换）。
+    if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+    await setThemeModeWithCircleReveal(
+      context: context,
+      ref: ref,
+      mode: next,
+      origin: origin,
+    );
   }
 
   void _openSidebar() {
@@ -600,7 +608,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       anchorKey: _menuButtonKey,
       onNavigate: _openSidebarFolder,
       onPlaceholder: () => _toast(AppLocalizations.of(context).t('功能暂未实现')),
-      onCycleTheme: _cycleTheme,
+      onCycleTheme: (origin) => _cycleTheme(origin),
       onCategory: _openCategory,
       onDownloads: _openDownloads,
       onTrash: _openTrash,

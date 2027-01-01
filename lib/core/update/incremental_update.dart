@@ -41,21 +41,37 @@ class IncrementalUpdater {
         '${release.version.raw}.patch.tmp';
     final patchFile = File(patchPath);
     try {
-      await dio.download(
-        delta.patchUrl,
-        patchPath,
-        onReceiveProgress: (received, total) {
-          final fraction = total > 0 ? received / total : 0.0;
-          onProgress?.call((fraction * 0.9).clamp(0.0, 0.9).toDouble());
-        },
-        options: Options(
-          receiveTimeout: const Duration(minutes: 10),
-          headers: {'User-Agent': 'Cloudreve-App'},
-        ),
-      );
-      final patchHash = await _fileSha256(patchFile);
-      if (patchHash != delta.patchSha256) {
-        AppLogger.log.w('[Update] 差分包哈希不匹配，使用完整包更新');
+      // 任一代理不可用 / 下载内容不符就换下一个源，全部失败才回退全量。
+      var downloaded = false;
+      for (final url in delta.patchUrls.isEmpty
+          ? <String>[delta.patchUrl]
+          : delta.patchUrls) {
+        if (url.isEmpty) continue;
+        try {
+          if (await patchFile.exists()) await patchFile.delete();
+          await dio.download(
+            url,
+            patchPath,
+            onReceiveProgress: (received, total) {
+              final fraction = total > 0 ? received / total : 0.0;
+              onProgress?.call((fraction * 0.9).clamp(0.0, 0.9).toDouble());
+            },
+            options: Options(
+              receiveTimeout: const Duration(minutes: 10),
+              headers: {'User-Agent': 'Cloudreve-App'},
+            ),
+          );
+          if (await _fileSha256(patchFile) == delta.patchSha256) {
+            downloaded = true;
+            break;
+          }
+          AppLogger.log.w('[Update] 差分包源校验失败：$url');
+        } catch (e) {
+          AppLogger.log.w('[Update] 差分包源不可用：$url ($e)');
+        }
+      }
+      if (!downloaded) {
+        AppLogger.log.w('[Update] 无可用差分包，使用完整包更新');
         return null;
       }
       onProgress?.call(0.92);

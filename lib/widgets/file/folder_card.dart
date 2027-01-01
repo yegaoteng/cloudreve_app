@@ -34,7 +34,8 @@ class FolderCard extends ConsumerWidget {
     return FrostedSurface(
       borderRadius: BorderRadius.circular(8),
       blur: 14,
-      alpha: liquid ? 34 : 0,
+      alpha: liquid ? 72 : 0,
+      tintOnly: true,
       child: Material(
       color: liquid ? Colors.white.withAlpha(26) : context.appColors.surfaceMuted,
       shape: RoundedRectangleBorder(

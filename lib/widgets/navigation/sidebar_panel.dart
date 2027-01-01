@@ -19,7 +19,7 @@ import '../file/file_item_icon.dart';
 class SidebarPanel extends ConsumerStatefulWidget {
   final ValueChanged<FileItem> onNavigate;
   final VoidCallback onPlaceholder;
-  final VoidCallback onCycleTheme;
+  final ValueChanged<Offset> onCycleTheme;
   final VoidCallback? onDownloads;
   final VoidCallback? onTrash;
   final ValueChanged<FileCategory>? onCategory;
@@ -192,7 +192,7 @@ class _SidebarPanelState extends ConsumerState<SidebarPanel> {
               ),
             },
           ),
-          onTap: widget.onCycleTheme),
+          onTapWithOrigin: widget.onCycleTheme),
       _SidebarItem(
           icon: Icons.settings_outlined,
           label: l10n.t('设置'),
@@ -364,18 +364,29 @@ class _SharedNode extends StatelessWidget {
 class _SidebarItem extends StatelessWidget {
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final ValueChanged<Offset>? onTapWithOrigin;
 
   const _SidebarItem({
     required this.icon,
     required this.label,
-    required this.onTap,
+    this.onTap,
+    this.onTapWithOrigin,
   });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        final withOrigin = onTapWithOrigin;
+        if (withOrigin != null) {
+          final box = context.findRenderObject();
+          if (box is RenderBox && box.hasSize) {
+            withOrigin(box.localToGlobal(box.size.center(Offset.zero)));
+          }
+        }
+        onTap?.call();
+      },
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),

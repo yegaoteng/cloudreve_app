@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/i18n/admin_form_zh.dart';
 import '../core/i18n/app_localizations.dart';
 import '../core/network/api_exception.dart';
 import '../core/theme/app_colors.dart';
@@ -11,20 +10,224 @@ import '../providers/api_provider.dart';
 import '../widgets/common/user_avatar.dart';
 import '../widgets/liquid_glass/liquid_glass.dart';
 
-/// 管理面板条目的原生编辑页。
-///
-/// 布局与显示文字对齐官方 `GroupForm` / `UserForm` /
-/// `EditStoragePolicy` / `EditNode` / `EditOAuthClient`：按官方分区顺序
-/// 拆成卡片，字段名用官方 zh-CN 语言包文案；嵌套的 settings / edges /
-/// props 展开成可编辑项，保存时重新组装回官方 upsert 的包装结构。
+/// 官方仪表盘编辑页的字段类型。
+enum AdminFieldKind { text, number, toggle, select, readonly, capacity }
+
+/// 一个官方表单字段：[key] 为提交给 upsert 接口的字段名，
+/// [sources] 为从详情接口读取时的候选键（兼容蛇形 / 驼峰 / 嵌套前缀）。
+class AdminFieldSpec {
+  final String key;
+  final String label;
+  final AdminFieldKind kind;
+  final List<String> options;
+  final List<String> sources;
+
+  const AdminFieldSpec(
+    this.key,
+    this.label, {
+    this.kind = AdminFieldKind.text,
+    this.options = const [],
+    this.sources = const [],
+  });
+}
+
+class AdminSectionSpec {
+  final String title;
+  final List<AdminFieldSpec> fields;
+
+  const AdminSectionSpec(this.title, this.fields);
+}
+
+/// 官方 dashboard 表单：只列网页端真正渲染、真正可提交的字段，
+/// 不再把详情接口返回的 JSON 全部摊成文本域（对应官方
+/// UserForm / GroupForm / EditStoragePolicy / EditNode / EditOAuthClient）。
+const Map<String, List<AdminSectionSpec>> officialEditForms = {
+  'user': [
+    AdminSectionSpec('基本信息', [
+      AdminFieldSpec('email', 'Email'),
+      AdminFieldSpec('nick', '昵称', sources: ['nick', 'nickname']),
+      AdminFieldSpec('status', '用户状态', kind: AdminFieldKind.select,
+          options: ['active', 'inactive', 'manual_banned', 'sys_banned', 'suspended']),
+      AdminFieldSpec('group_users', '用户组', kind: AdminFieldKind.number,
+          sources: ['group_users', 'group_users_id', 'group.id']),
+      AdminFieldSpec('password', '密码'),
+    ]),
+    AdminSectionSpec('账户信息', [
+      AdminFieldSpec('id', 'ID', kind: AdminFieldKind.readonly,
+          sources: ['id', 'ID']),
+      AdminFieldSpec('hash_id', 'Hash ID', kind: AdminFieldKind.readonly,
+          sources: ['hash_id', 'hashId']),
+      AdminFieldSpec('capacity', '容量', kind: AdminFieldKind.readonly,
+          sources: ['capacity', 'storage', 'used_storage']),
+      AdminFieldSpec('credit', '积分', kind: AdminFieldKind.readonly),
+      AdminFieldSpec('created_at', '创建日期', kind: AdminFieldKind.readonly,
+          sources: ['created_at', 'createdAt']),
+      AdminFieldSpec('two_fa_enabled', '二步验证', kind: AdminFieldKind.readonly),
+    ]),
+  ],
+  'group': [
+    AdminSectionSpec('基本信息', [
+      AdminFieldSpec('name', '用户组名'),
+      AdminFieldSpec('max_storage', '初始容量', kind: AdminFieldKind.capacity),
+      AdminFieldSpec('speed_limit', '下载限速', kind: AdminFieldKind.number),
+      AdminFieldSpec('permissions', '权限集'),
+      AdminFieldSpec('edges.storage_policies', '存储策略',
+          kind: AdminFieldKind.readonly),
+    ]),
+    AdminSectionSpec('分享', [
+      AdminFieldSpec('settings.source_batch', '批量生成外直链量限制',
+          kind: AdminFieldKind.number),
+      AdminFieldSpec('settings.redirected_source', '使用重定向的直链',
+          kind: AdminFieldKind.toggle),
+    ]),
+    AdminSectionSpec('文件管理', [
+      AdminFieldSpec('settings.compress_size', '待压缩文件最大大小',
+          kind: AdminFieldKind.capacity),
+      AdminFieldSpec('settings.decompress_size', '待解压文件最大大小',
+          kind: AdminFieldKind.capacity),
+      AdminFieldSpec('settings.max_walked_files', '最大遍历文件数',
+          kind: AdminFieldKind.number),
+      AdminFieldSpec('settings.trash_retention', '回收站保留时间 (秒)',
+          kind: AdminFieldKind.number),
+    ]),
+    AdminSectionSpec('上传和下载', [
+      AdminFieldSpec('settings.aria2_batch', '批量离线下载最大数量',
+          kind: AdminFieldKind.number),
+      AdminFieldSpec('settings.redirected_source', '使用重定向的直链',
+          kind: AdminFieldKind.toggle),
+    ]),
+  ],
+  'policy': [
+    AdminSectionSpec('基本信息', [
+      AdminFieldSpec('name', '名称'),
+      AdminFieldSpec('type', '类型', kind: AdminFieldKind.select,
+          options: ['local', 'remote', 'oss', 'qiniu', 'onedrive', 'cos',
+            'upyun', 's3', 'ks3', 'obs', 'load_balance']),
+      AdminFieldSpec('server', '服务器地址'),
+      AdminFieldSpec('bucket_name', 'Bucket 名称'),
+      AdminFieldSpec('is_private', '私有空间', kind: AdminFieldKind.toggle),
+      AdminFieldSpec('access_key', 'Access Key'),
+      AdminFieldSpec('secret_key', 'Secret Key'),
+      AdminFieldSpec('max_size', '单文件最大大小', kind: AdminFieldKind.capacity),
+      AdminFieldSpec('auto_rename', '自动重命名', kind: AdminFieldKind.toggle),
+      AdminFieldSpec('dir_name_rule', '目录命名规则'),
+      AdminFieldSpec('file_name_rule', '文件命名规则'),
+      AdminFieldSpec('node_id', '存储节点', kind: AdminFieldKind.number),
+    ]),
+    AdminSectionSpec('存储与上传', [
+      AdminFieldSpec('settings.token', '访问令牌'),
+      AdminFieldSpec('settings.chunk_size', '分片大小',
+          kind: AdminFieldKind.capacity),
+      AdminFieldSpec('settings.tps_limit', 'TPS 限制',
+          kind: AdminFieldKind.number),
+      AdminFieldSpec('settings.s3_path_style', 'S3 Path Style',
+          kind: AdminFieldKind.toggle),
+      AdminFieldSpec('settings.region', '区域'),
+      AdminFieldSpec('settings.server_side_endpoint', '服务端点'),
+    ]),
+    AdminSectionSpec('下载', [
+      AdminFieldSpec('settings.custom_proxy', '自定义代理',
+          kind: AdminFieldKind.toggle),
+      AdminFieldSpec('settings.proxy_server', '代理服务器'),
+      AdminFieldSpec('settings.internal_proxy', '内网代理',
+          kind: AdminFieldKind.toggle),
+      AdminFieldSpec('settings.use_cname', '使用 CNAME',
+          kind: AdminFieldKind.toggle),
+      AdminFieldSpec('settings.source_auth', '源站鉴权',
+          kind: AdminFieldKind.toggle),
+      AdminFieldSpec('settings.relay', '中继上传',
+          kind: AdminFieldKind.toggle),
+    ]),
+    AdminSectionSpec('缩略图与媒体信息', [
+      AdminFieldSpec('settings.thumb_max_size', '缩略图最大大小',
+          kind: AdminFieldKind.capacity),
+      AdminFieldSpec('settings.thumb_support_all_exts', '支持所有扩展名',
+          kind: AdminFieldKind.toggle),
+      AdminFieldSpec('settings.native_media_processing', '原生媒体处理',
+          kind: AdminFieldKind.toggle),
+    ]),
+    AdminSectionSpec('加密', [
+      AdminFieldSpec('settings.encryption', '启用加密',
+          kind: AdminFieldKind.toggle),
+    ]),
+  ],
+  'node': [
+    AdminSectionSpec('基本信息', [
+      AdminFieldSpec('name', '名称'),
+      AdminFieldSpec('status', '节点状态', kind: AdminFieldKind.select,
+          options: ['active', 'inactive', 'suspended']),
+      AdminFieldSpec('type', '节点类型', kind: AdminFieldKind.select,
+          options: ['master', 'slave']),
+      AdminFieldSpec('server', '节点地址'),
+      AdminFieldSpec('slave_key', '从机密钥'),
+      AdminFieldSpec('capabilities', '能力集'),
+      AdminFieldSpec('weight', '权重', kind: AdminFieldKind.number),
+    ]),
+    AdminSectionSpec('下载器设置', [
+      AdminFieldSpec('settings.provider', '下载器',
+          kind: AdminFieldKind.select, options: ['aria2', 'qbittorrent']),
+      AdminFieldSpec('settings.interval', '轮询间隔',
+          kind: AdminFieldKind.number),
+      AdminFieldSpec('settings.wait_for_seeding', '等待做种',
+          kind: AdminFieldKind.toggle),
+    ]),
+  ],
+  'client': [
+    AdminSectionSpec('OAuth 应用', [
+      AdminFieldSpec('name', '名称'),
+      AdminFieldSpec('guid', 'Client ID', kind: AdminFieldKind.readonly),
+      AdminFieldSpec('secret', 'Client Secret', kind: AdminFieldKind.readonly),
+      AdminFieldSpec('homepage_url', '主页地址'),
+      AdminFieldSpec('is_enabled', '已启用', kind: AdminFieldKind.toggle),
+      AdminFieldSpec('props.icon', '图标'),
+      AdminFieldSpec('props.refresh_token_ttl', 'Refresh Token 有效期',
+          kind: AdminFieldKind.number),
+    ]),
+  ],
+  'file': [
+    AdminSectionSpec('文件', [
+      AdminFieldSpec('name', '文件名', kind: AdminFieldKind.readonly),
+      AdminFieldSpec('size', '大小', kind: AdminFieldKind.readonly),
+      AdminFieldSpec('created_at', '创建于', kind: AdminFieldKind.readonly,
+          sources: ['created_at', 'createdAt']),
+    ]),
+  ],
+};
+
+const Map<String, String> _optionLabels = {
+  'active': '正常',
+  'inactive': '未激活',
+  'manual_banned': '手动封禁',
+  'sys_banned': '系统封禁',
+  'suspended': '已暂停',
+  'master': '主机',
+  'slave': '从机',
+  'aria2': 'Aria2',
+  'qbittorrent': 'qBittorrent',
+  'local': '本机存储',
+  'remote': '远程存储',
+  'oss': '阿里云 OSS',
+  'qiniu': '七牛云',
+  'onedrive': 'OneDrive',
+  'cos': '腾讯云 COS',
+  'upyun': '又拍云',
+  's3': 'S3 兼容',
+  'ks3': '金山 KS3',
+  'obs': '华为 OBS',
+  'load_balance': '负载均衡',
+};
+
+const Map<String, int> _capacityFactors = {
+  'MB': 1048576,
+  'GB': 1073741824,
+  'TB': 1099511627776,
+};
+
+/// 管理面板条目的原生编辑页：1:1 复刻官方网页端的分区、字段与可修改项。
 class AdminEditPage extends ConsumerStatefulWidget {
   final String title;
   final String apiPath;
-
-  /// 官方 upsert 接口的包装字段名：policy / group / user / node / client / file。
   final String wrapKey;
-
-  /// 已有条目（null 表示新增）。
   final Map<String, dynamic>? initial;
 
   const AdminEditPage({
@@ -39,172 +242,37 @@ class AdminEditPage extends ConsumerStatefulWidget {
   ConsumerState<AdminEditPage> createState() => _AdminEditPageState();
 }
 
-/// 官方 dashboard.ts 的 StoragePolicy / GroupEnt / UserEnt / Node 等字段，
-/// 新增时给出与原版表单对应的完整属性清单。
-Map<String, dynamic> _templateFor(String wrapKey) {
-  switch (wrapKey) {
-    case 'policy':
-      return {
-        'name': '',
-        'type': 'local',
-        'server': '',
-        'bucket_name': '',
-        'is_private': false,
-        'access_key': '',
-        'secret_key': '',
-        'max_size': 0,
-        'auto_rename': false,
-        'dir_name_rule': '',
-        'file_name_rule': '',
-        'node_id': 0,
-        'settings': {
-          'token': '',
-          'file_type': <String>[],
-          'is_file_type_deny_list': false,
-          'file_regexp': '',
-          'is_name_regexp_deny_list': false,
-          'od_redirect': '',
-          'custom_proxy': false,
-          'proxy_server': '',
-          'internal_proxy': false,
-          'od_driver': 'me/drive',
-          'region': '',
-          'server_side_endpoint': '',
-          'chunk_size': 0,
-          'tps_limit': 0,
-          'tps_limit_burst': 0,
-          's3_path_style': false,
-          'thumb_exts': <String>[],
-          'thumb_support_all_exts': false,
-          'thumb_max_size': 0,
-          'relay': false,
-          'pre_allocate': false,
-          'media_meta_exts': <String>[],
-          'media_meta_generator_proxy': false,
-          'thumb_generator_proxy': false,
-          'native_media_processing': false,
-          's3_delete_batch_size': 0,
-          'stream_saver': false,
-          'use_cname': false,
-          'source_auth': false,
-          'qiniu_upload_cdn': false,
-          'chunk_concurrency': 0,
-          'encryption': false,
-        },
-        'edges': <String, dynamic>{},
-      };
-    case 'group':
-      return {
-        'name': '',
-        'max_storage': 0,
-        'speed_limit': 0,
-        'permissions': '',
-        'settings': {
-          'compress_size': 0,
-          'decompress_size': 0,
-          'remote_download_options': <String, dynamic>{},
-          'source_batch': 0,
-          'aria2_batch': 0,
-          'max_walked_files': 0,
-          'trash_retention': 0,
-          'redirected_source': false,
-        },
-        'edges': <String, dynamic>{},
-      };
-    case 'user':
-      return {
-        'email': '',
-        'nick': '',
-        'status': 'active',
-        'storage': 0,
-        'credit': 0,
-        'two_fa_enabled': false,
-        'group_users': 0,
-        'edges': <String, dynamic>{},
-      };
-    case 'node':
-      return {
-        'name': '',
-        'status': 'active',
-        'type': 'slave',
-        'server': '',
-        'slave_key': '',
-        'capabilities': '',
-        'weight': 0,
-        'settings': {
-          'provider': 'aria2',
-          'interval': 0,
-          'wait_for_seeding': false,
-        },
-      };
-    case 'client':
-      return {
-        'name': '',
-        'redirect_uris': <String>[],
-        'scopes': <String>[],
-        'is_enabled': true,
-        'props': {
-          'icon': '',
-          'refresh_token_ttl': 0,
-        },
-      };
-    case 'file':
-      return {'name': '', 'type': 0, 'size': 0};
-    default:
-      return {};
-  }
-}
-
-/// 官方 PolicyType / UserStatus / NodeType 与下载器选项。
-const Map<String, List<String>> _selectOptions = {
-  'type': [
-    'local', 'remote', 'oss', 'qiniu', 'onedrive', 'cos', 'upyun',
-    's3', 'ks3', 'obs', 'load_balance', 'master', 'slave'
-  ],
-  'status': ['active', 'inactive', 'manual_banned', 'sys_banned', 'suspended'],
-  'provider': ['aria2', 'qbittorrent'],
-  'settings.provider': ['aria2', 'qbittorrent'],
-};
-
-/// 容量类字段：官方用字节存储，界面换算成 GB / TB / MB 方便配置。
-const Set<String> _capacityKeys = {
-  'max_storage', 'storage', 'max_size', 'compress_size', 'decompress_size',
-  'chunk_size', 'thumb_max_size', 'used_storage'
-};
-
-const Map<String, int> _capacityFactors = {
-  'MB': 1048576,
-  'GB': 1073741824,
-  'TB': 1099511627776
-};
-
 class _AdminEditPageState extends ConsumerState<AdminEditPage> {
-  late Map<String, dynamic> _values;
+  /// 详情原始数据（扁平化为 settings.xxx / edges.xxx）。
+  late Map<String, dynamic> _detail = {};
   final Map<String, TextEditingController> _controllers = {};
-  final Map<String, TextEditingController> _capacityControllers = {};
+  final Map<String, bool> _toggles = {};
+  final Map<String, String> _selects = {};
   final Map<String, String> _capacityUnits = {};
   bool _saving = false;
   bool _loading = false;
   String? _error;
   String? _id;
 
+  List<AdminSectionSpec> get _sections =>
+      officialEditForms[widget.wrapKey] ?? const [];
+
   @override
   void initState() {
     super.initState();
-    _values = _flatten(widget.initial ?? _templateFor(widget.wrapKey));
+    _detail = _flatten(widget.initial ?? {});
     _id = widget.initial?['id']?.toString();
-    _syncControllers();
+    _sync();
     if (widget.initial != null && _id != null && _id != '0') _loadDetail();
   }
 
-  /// 官方表单里的嵌套对象展开成 `settings.xxx` 便于逐项编辑。
   Map<String, dynamic> _flatten(Map<String, dynamic> src) {
     final out = <String, dynamic>{};
     src.forEach((key, value) {
       if (value is Map &&
-          const ['settings', 'edges', 'props', 'public_state', 'private_state']
-              .contains(key)) {
+          const ['settings', 'edges', 'props', 'capacity'].contains(key)) {
         value.forEach((k, v) => out['$key.$k'] = v);
+        out[key] = value;
       } else {
         out[key] = value;
       }
@@ -212,8 +280,181 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
     return out;
   }
 
-  /// 保存时重新组装成官方 `{group: {...}, settings: {...}}` 结构。
-  Map<String, dynamic> _nest(Map<String, dynamic> flat) {
+  /// 官方字段在详情里可能用蛇形、驼峰或嵌套名，按顺序探测。
+  Object? _source(AdminFieldSpec spec) {
+    final short = spec.key.split('.').last;
+    final camel = _camel(short);
+    final candidates = <String>[
+      ...spec.sources,
+      spec.key,
+      short,
+      camel,
+      'settings.$short',
+      'edges.$short',
+      'props.$short',
+    ];
+    for (final key in candidates) {
+      if (_detail.containsKey(key) && _detail[key] != null) {
+        return _detail[key];
+      }
+    }
+    return null;
+  }
+
+  String _camel(String snake) {
+    final parts = snake.split('_');
+    if (parts.length < 2) return snake;
+    return parts.first +
+        parts.skip(1)
+            .map((p) => p.isEmpty ? '' : '${p[0].toUpperCase()}${p.substring(1)}')
+            .join();
+  }
+
+  String _textOf(Object? value) {
+    if (value == null) return '';
+    if (value is String) return value;
+    if (value is num) return value == value.roundToDouble()
+        ? '${value.toInt()}'
+        : '$value';
+    if (value is bool) return value ? '已启用' : '未启用';
+    if (value is Map && value.containsKey('total')) {
+      return '${_capacityText((value['total'] as num?)?.toInt() ?? 0)} / '
+          '${_capacityText((value['used'] as num?)?.toInt() ?? 0)} 已用';
+    }
+    return const JsonEncoder.withIndent('  ').convert(value);
+  }
+
+  String _capacityText(int bytes) {
+    if (bytes >= _capacityFactors['TB']!) {
+      return '${(bytes / _capacityFactors['TB']!).toStringAsFixed(2)} TB';
+    }
+    if (bytes >= _capacityFactors['GB']!) {
+      return '${(bytes / _capacityFactors['GB']!).toStringAsFixed(2)} GB';
+    }
+    if (bytes >= _capacityFactors['MB']!) {
+      return '${(bytes / _capacityFactors['MB']!).toStringAsFixed(2)} MB';
+    }
+    return '$bytes B';
+  }
+
+  void _sync() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    _controllers.clear();
+    _toggles.clear();
+    _selects.clear();
+    for (final section in _sections) {
+      for (final field in section.fields) {
+        final value = _source(field);
+        switch (field.kind) {
+          case AdminFieldKind.toggle:
+            _toggles[field.key] = value == true ||
+                value == 1 ||
+                '$value' == 'true';
+            break;
+          case AdminFieldKind.select:
+            final text = value is String ? value : _textOf(value);
+            _selects[field.key] = field.options.contains(text) ? text : '';
+            break;
+          case AdminFieldKind.capacity:
+            final bytes = value is num ? value.toInt() : 0;
+            final unit = bytes >= _capacityFactors['TB']!
+                ? 'TB'
+                : (bytes > 0 && bytes < _capacityFactors['GB']! ? 'MB' : 'GB');
+            _capacityUnits[field.key] = unit;
+            _controllers[field.key] = TextEditingController(
+              text: _formatNumber(bytes / _capacityFactors[unit]!),
+            );
+            break;
+          case AdminFieldKind.number:
+          case AdminFieldKind.text:
+            _controllers[field.key] =
+                TextEditingController(text: value == null ? '' : _textOf(value));
+            break;
+          case AdminFieldKind.readonly:
+            break;
+        }
+      }
+    }
+  }
+
+  String _formatNumber(double value) =>
+      value == value.roundToDouble() ? '${value.toInt()}' : value.toStringAsFixed(2);
+
+  @override
+  void dispose() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadDetail() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final detail =
+          await ref.read(apiProvider).adminGetDetail(widget.apiPath, _id!);
+      if (mounted) {
+        setState(() {
+          _detail = _flatten(detail);
+          _sync();
+        });
+      }
+    } catch (e) {
+      // 详情接口不可用时保留列表行带来的字段。
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// 只提交官方表单里可编辑的字段，按官方嵌套结构组装。
+  Map<String, dynamic> _collect() {
+    final flat = <String, dynamic>{};
+    for (final section in _sections) {
+      for (final field in section.fields) {
+        if (field.kind == AdminFieldKind.readonly) continue;
+        switch (field.kind) {
+          case AdminFieldKind.toggle:
+            flat[field.key] = _toggles[field.key] ?? false;
+            break;
+          case AdminFieldKind.select:
+            final v = _selects[field.key] ?? '';
+            if (v.isNotEmpty) flat[field.key] = v;
+            break;
+          case AdminFieldKind.capacity:
+            final factor = _capacityFactors[_capacityUnits[field.key] ?? 'GB']!;
+            final amount = double.tryParse(
+                    _controllers[field.key]?.text.trim() ?? '') ??
+                0;
+            flat[field.key] = (amount * factor).round();
+            break;
+          case AdminFieldKind.number:
+            final raw = _controllers[field.key]?.text.trim() ?? '';
+            final n = num.tryParse(raw);
+            if (n != null) flat[field.key] = n;
+            break;
+          case AdminFieldKind.text:
+            final raw = _controllers[field.key]?.text ?? '';
+            // 密码为空表示不修改（官方 UserForm 的行为）。
+            if (field.key == 'password' && raw.isEmpty) continue;
+            flat[field.key] = raw;
+            break;
+          case AdminFieldKind.readonly:
+            break;
+        }
+      }
+    }
     final out = <String, dynamic>{};
     for (final e in flat.entries) {
       final i = e.key.indexOf('.');
@@ -228,120 +469,6 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
       }
     }
     return out;
-  }
-
-  Map<String, dynamic> _deepCopy(Map<String, dynamic> src) =>
-      jsonDecode(jsonEncode(src)) as Map<String, dynamic>;
-
-  bool _isCapacity(String key, Object? value) =>
-      value is num && _capacityKeys.contains(key.split('.').last);
-
-  void _syncControllers() {
-    for (final c in _controllers.values) {
-      c.dispose();
-    }
-    for (final c in _capacityControllers.values) {
-      c.dispose();
-    }
-    _controllers.clear();
-    _capacityControllers.clear();
-    _values.forEach((key, value) {
-      if (_isCapacity(key, value)) {
-        final bytes = (value as num).toInt();
-        final unit = bytes >= _capacityFactors['TB']!
-            ? 'TB'
-            : (bytes > 0 && bytes < _capacityFactors['GB']! ? 'MB' : 'GB');
-        _capacityUnits[key] = unit;
-        final factor = _capacityFactors[unit]!;
-        _capacityControllers[key] = TextEditingController(
-          text: _formatCapacity(bytes / factor),
-        );
-        return;
-      }
-      if (value is! bool && _selectOptions[key] == null) {
-        _controllers[key] = TextEditingController(
-          text: value is String ? value : jsonEncode(value),
-        );
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    for (final c in _controllers.values) {
-      c.dispose();
-    }
-    for (final c in _capacityControllers.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  String _formatCapacity(double value) {
-    if (value == value.roundToDouble()) return '${value.toInt()}';
-    return value.toStringAsFixed(2);
-  }
-
-  Future<void> _loadDetail() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final detail = await ref
-          .read(apiProvider)
-          .adminGetDetail(widget.apiPath, _id!);
-      if (mounted) {
-        setState(() {
-          _values = _flatten(_deepCopy(detail));
-          _syncControllers();
-        });
-      }
-    } catch (e) {
-      // 详情接口不可用时保留列表行带来的字段。
-      if (mounted) setState(() => _error = '$e');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  /// 把控件里的文本解析回原来的类型。
-  Object? _parse(String key, String raw) {
-    final old = _values[key];
-    if (old is num) return num.tryParse(raw) ?? old;
-    if (old is List || old is Map || raw.trim().startsWith('{') || raw.trim().startsWith('[')) {
-      try {
-        return jsonDecode(raw);
-      } catch (_) {
-        return raw;
-      }
-    }
-    return raw;
-  }
-
-  void _toast(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Map<String, dynamic> _collect() {
-    final values = <String, dynamic>{};
-    _values.forEach((key, value) {
-      final capacityCtrl = _capacityControllers[key];
-      if (capacityCtrl != null) {
-        final factor = _capacityFactors[_capacityUnits[key] ?? 'GB']!;
-        final amount = double.tryParse(capacityCtrl.text.trim()) ?? 0;
-        values[key] = (amount * factor).round();
-      } else if (value is! bool &&
-          _selectOptions[key] == null &&
-          _controllers[key] != null) {
-        values[key] = _parse(key, _controllers[key]!.text);
-      } else {
-        values[key] = value;
-      }
-    });
-    return _nest(values);
   }
 
   Future<void> _save() async {
@@ -396,178 +523,212 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
     }
   }
 
-  /// 官方 UserForm 的附加操作：校准存储空间 / 打开用户文件 / 移除头像 /
-  /// 关闭二步验证。
+  /// 官方 UserForm 左列：头像 + 附加操作。
   List<Widget> _userActions() {
     if (widget.wrapKey != 'user' || _id == null) return const [];
+    final avatar = _source(const AdminFieldSpec('avatar', '头像'));
     return [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          OutlinedButton.icon(
-            onPressed: _saving
-                ? null
-                : () async {
-                    try {
-                      await ref
-                          .read(apiProvider)
-                          .adminCalibrateUserStorage(_id!);
-                      _toast('存储空间校准成功');
-                      _loadDetail();
-                    } catch (e) {
-                      _toast('校准失败：$e');
-                    }
-                  },
-            icon: const Icon(Icons.calculate_outlined, size: 16),
-            label: const Text('校准存储空间', style: TextStyle(fontSize: 12)),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => _toast('打开用户文件（Pro 功能）：请在网页端操作'),
-            icon: const Icon(Icons.folder_open_outlined, size: 16),
-            label: const Text('打开用户文件', style: TextStyle(fontSize: 12)),
-          ),
-          OutlinedButton.icon(
-            onPressed: () {
-              _values['avatar'] = '';
+      _sectionCard('头像', [
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 30,
+              backgroundColor:
+                  Theme.of(context).colorScheme.primaryContainer,
+              child: Icon(Icons.person_outline,
+                  size: 30,
+                  color: Theme.of(context).colorScheme.onPrimaryContainer),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                _optionLabel(avatar is String ? avatar : ''),
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _actionButton('校准存储空间', Icons.calculate_outlined, () async {
+              try {
+                await ref
+                    .read(apiProvider)
+                    .adminCalibrateUserStorage(_id!);
+                _toast('存储空间校准成功');
+                _loadDetail();
+              } catch (e) {
+                _toast('校准失败：$e');
+              }
+            }),
+            _actionButton('移除头像', Icons.person_remove_outlined, () {
+              _detail['avatar'] = '';
               _toast('已标记移除头像，保存后生效');
               setState(() {});
-            },
-            icon: const Icon(Icons.person_remove_outlined, size: 16),
-            label: const Text('移除头像', style: TextStyle(fontSize: 12)),
-          ),
-          OutlinedButton.icon(
-            onPressed: () {
-              _values['two_fa_enabled'] = false;
+            }),
+            _actionButton('关闭二步验证', Icons.lock_reset_outlined, () {
+              _detail['two_fa_enabled'] = false;
               _toast('已标记关闭二步验证，保存后生效');
               setState(() {});
-            },
-            icon: const Icon(Icons.lock_reset_outlined, size: 16),
-            label: const Text('关闭二步验证', style: TextStyle(fontSize: 12)),
-          ),
-        ],
-      ),
-      const SizedBox(height: 12),
+            }),
+          ],
+        ),
+      ]),
     ];
   }
 
-  Widget _field(String key, Object? value) {
+  String _optionLabel(String v) {
+    if (v.isEmpty) return '无头像';
+    if (v == 'file') return '本地头像';
+    if (v == 'gravatar') return 'Gravatar';
+    return v;
+  }
+
+  Widget _actionButton(String label, IconData icon, VoidCallback onPressed) =>
+      OutlinedButton.icon(
+        onPressed: _saving ? null : onPressed,
+        icon: Icon(icon, size: 16),
+        label: Text(label, style: const TextStyle(fontSize: 12)),
+      );
+
+  Widget _field(AdminFieldSpec field) {
     final scheme = Theme.of(context).colorScheme;
-    final label = adminFormLabel(widget.wrapKey, key);
-    if (_isCapacity(key, value)) return _capacityField(key, label);
-    if (value is bool) {
-      return LiquidSwitchTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        title: Text(label, style: const TextStyle(fontSize: 12)),
-        value: value,
-        onChanged: (v) => setState(() => _values[key] = v),
-      );
-    }
-    final options = _selectOptions[key];
-    if (options != null && value is String) {
-      final all = <String>{...options, if (value.isNotEmpty) value}.toList();
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: DropdownButtonFormField<String>(
-          value: value.isEmpty ? null : value,
-          isDense: true,
-          decoration: InputDecoration(
-            labelText: label,
+    switch (field.kind) {
+      case AdminFieldKind.readonly:
+        final value = _textOf(_source(field));
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(field.label,
+                  style: TextStyle(fontSize: 11, color: scheme.primary)),
+              const SizedBox(height: 4),
+              Text(value.isEmpty ? '--' : value,
+                  style: const TextStyle(fontSize: 13)),
+              Divider(height: 12, color: scheme.outlineVariant),
+            ],
+          ),
+        );
+      case AdminFieldKind.toggle:
+        return LiquidSwitchTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(field.label, style: const TextStyle(fontSize: 13)),
+          value: _toggles[field.key] ?? false,
+          onChanged: (v) => setState(() => _toggles[field.key] = v),
+        );
+      case AdminFieldKind.select:
+        final current = _selects[field.key] ?? '';
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: DropdownButtonFormField<String>(
+            value: current.isEmpty ? null : current,
             isDense: true,
-            border: const OutlineInputBorder(),
-          ),
-          items: [
-            for (final o in all)
-              DropdownMenuItem(
-                value: o,
-                child: Text(adminFormLabel(widget.wrapKey, o),
-                    style: const TextStyle(fontSize: 12)),
-              ),
-          ],
-          onChanged: (v) => setState(() => _values[key] = v ?? ''),
-        ),
-      );
-    }
-    final complex = value is Map || value is List;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: TextField(
-        controller: _controllers[key],
-        maxLines: complex ? 4 : 1,
-        decoration: InputDecoration(
-          labelText: label,
-          isDense: true,
-          border: const OutlineInputBorder(),
-          suffixText: complex ? 'JSON' : null,
-          helperText: key.contains('.') ? key : null,
-          helperStyle: TextStyle(fontSize: 9, color: scheme.onSurfaceVariant),
-        ),
-        style: TextStyle(
-            fontSize: 12, fontFamily: complex ? 'monospace' : null),
-        onChanged: (v) => _values[key] = _parse(key, v),
-      ),
-    );
-  }
-
-  Widget _capacityField(String key, String label) {
-    final unit = _capacityUnits[key] ?? 'GB';
-    final controller = _capacityControllers[key]!;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: label,
-                helperText: AppLocalizations.of(context)
-                    .t('以{unit}为单位填写，如 10 表示 10{unit}', args: {'unit': unit}),
-                isDense: true,
-                border: const OutlineInputBorder(),
-              ),
-              style: const TextStyle(fontSize: 12),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 76,
-            child: DropdownButtonFormField<String>(
-              value: unit,
+            decoration: InputDecoration(
+              labelText: field.label,
               isDense: true,
-              decoration: const InputDecoration(
-                isDense: true,
-                border: OutlineInputBorder(),
-                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-              ),
-              items: const [
-                DropdownMenuItem(value: 'MB', child: Text('MB', style: TextStyle(fontSize: 12))),
-                DropdownMenuItem(value: 'GB', child: Text('GB', style: TextStyle(fontSize: 12))),
-                DropdownMenuItem(value: 'TB', child: Text('TB', style: TextStyle(fontSize: 12))),
-              ],
-              onChanged: (next) {
-                if (next == null) return;
-                final oldFactor = _capacityFactors[unit]!;
-                final newFactor = _capacityFactors[next]!;
-                final amount = double.tryParse(controller.text.trim()) ?? 0;
-                final bytes = amount * oldFactor;
-                setState(() {
-                  _capacityUnits[key] = next;
-                  controller.text = _formatCapacity(bytes / newFactor);
-                });
-              },
+              border: const OutlineInputBorder(),
             ),
+            items: [
+              for (final o in field.options)
+                DropdownMenuItem(
+                  value: o,
+                  child: Text(_optionLabels[o] ?? o,
+                      style: const TextStyle(fontSize: 12)),
+                ),
+            ],
+            onChanged: (v) => setState(() => _selects[field.key] = v ?? ''),
           ),
-        ],
-      ),
-    );
+        );
+      case AdminFieldKind.capacity:
+        final unit = _capacityUnits[field.key] ?? 'GB';
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _controllers[field.key],
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: field.label,
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 76,
+                child: DropdownButtonFormField<String>(
+                  value: unit,
+                  isDense: true,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'MB',
+                        child: Text('MB', style: TextStyle(fontSize: 12))),
+                    DropdownMenuItem(
+                        value: 'GB',
+                        child: Text('GB', style: TextStyle(fontSize: 12))),
+                    DropdownMenuItem(
+                        value: 'TB',
+                        child: Text('TB', style: TextStyle(fontSize: 12))),
+                  ],
+                  onChanged: (next) {
+                    if (next == null) return;
+                    final oldFactor = _capacityFactors[unit]!;
+                    final newFactor = _capacityFactors[next]!;
+                    final amount = double.tryParse(
+                            _controllers[field.key]?.text.trim() ?? '') ??
+                        0;
+                    setState(() {
+                      _capacityUnits[field.key] = next;
+                      _controllers[field.key]?.text =
+                          _formatNumber(amount * oldFactor / newFactor);
+                    });
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      case AdminFieldKind.number:
+      case AdminFieldKind.text:
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: TextField(
+            controller: _controllers[field.key],
+            keyboardType: field.kind == AdminFieldKind.number
+                ? TextInputType.number
+                : null,
+            obscureText: field.key == 'password',
+            decoration: InputDecoration(
+              labelText: field.label,
+              isDense: true,
+              border: const OutlineInputBorder(),
+              helperText: field.key == 'password' ? '留空表示不修改' : null,
+            ),
+            style: const TextStyle(fontSize: 12),
+          ),
+        );
+    }
   }
 
-  /// 官方 SettingSection：每个分区一张卡片，字段按官方顺序排布。
-  Widget _sectionCard(String title, List<Widget> fields) => Padding(
+  /// 官方 SettingForm：分区标题 + 一组带标签的密集输入框。
+  Widget _sectionCard(String title, List<Widget> children) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: FrostedSurface(
           borderRadius: BorderRadius.circular(12),
@@ -577,7 +738,8 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface.withAlpha(180),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+              border:
+                  Border.all(color: Theme.of(context).colorScheme.outlineVariant),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -586,50 +748,30 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
                     style: const TextStyle(
                         fontSize: 14, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                ...fields,
+                ...children,
               ],
             ),
           ),
         ),
       );
 
-  List<Widget> _buildSections() {
-    final used = <String>{};
-    final cards = <Widget>[];
-    for (final section in adminFormSections[widget.wrapKey] ?? const []) {
-      final fields = <Widget>[];
-      for (final key in section.keys) {
-        if (!_values.containsKey(key)) continue;
-        used.add(key);
-        fields.add(_field(key, _values[key]));
-      }
-      if (fields.isNotEmpty) cards.add(_sectionCard(section.title, fields));
-    }
-    final rest = _values.entries.where((e) => !used.contains(e.key)).toList();
-    if (rest.isNotEmpty) {
-      cards.add(_sectionCard('其他属性', [
-        for (final e in rest) _field(e.key, e.value),
-      ]));
-    }
-    return cards;
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final name = _textOf(_source(const AdminFieldSpec('name', '名称')));
     return Scaffold(
       backgroundColor: context.appColors.contentBg,
       appBar: AppBar(
         backgroundColor: context.appColors.headerBg,
         surfaceTintColor: Colors.transparent,
+        elevation: 0,
         title: Text(
           widget.initial == null
-              ? '${adminCreateLabel(widget.title)} · ${widget.title}'
-              : (widget.wrapKey == 'group'
-                  ? '编辑 ${_values['name'] ?? ''}'
-                  : '编辑 · ${widget.title}'),
-          style: const TextStyle(fontSize: 16),
+              ? '新建 · ${widget.title}'
+              : (name.isNotEmpty ? '编辑 $name' : '编辑 · ${widget.title}'),
+          style: TextStyle(fontSize: 16, color: context.appColors.textPrimary),
         ),
+        iconTheme: IconThemeData(color: context.appColors.textPrimary),
         actions: [
           if (widget.initial != null && _id != null)
             IconButton(
@@ -664,7 +806,10 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
                             color: Theme.of(context).colorScheme.error)),
                   ),
                 ..._userActions(),
-                ..._buildSections(),
+                for (final section in _sections)
+                  _sectionCard(section.title, [
+                    for (final field in section.fields) _field(field),
+                  ]),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _saving ? null : _save,

@@ -313,6 +313,13 @@ class FrostedSurface extends ConsumerWidget {
   /// 是否绘制白色边缘高光（铺满整块的布局底板可关掉）。
   final bool bordered;
 
+  /// 只铺稳定的半透明底色、不做实时背景模糊。
+  ///
+  /// 滚动列表里每一行的 BackdropFilter 会随列表滚动重新合成 layer，
+  /// 采样不到下方背景图时会整行变透明只剩边框；列表类表面用 tintOnly
+  /// 保证滚动时底色恒定，磨砂感由外层统一的背景层提供。
+  final bool tintOnly;
+
   const FrostedSurface({
     super.key,
     required this.child,
@@ -320,32 +327,36 @@ class FrostedSurface extends ConsumerWidget {
     this.blur = 20,
     this.alpha = 34,
     this.bordered = true,
+    this.tintOnly = false,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(uiStyleLiquidProvider)) return child;
+    final decoration = BoxDecoration(
+      color: Colors.white.withAlpha(alpha),
+      borderRadius: borderRadius,
+      // 文件边框统一为纯白，与原版网页端卡片描边一致。
+      border: bordered ? Border.all(color: Colors.white, width: 1) : null,
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withAlpha(18),
+          blurRadius: 18,
+          offset: const Offset(0, 6),
+        ),
+      ],
+    );
+    if (tintOnly) {
+      return ClipRRect(
+        borderRadius: borderRadius,
+        child: Container(decoration: decoration, child: child),
+      );
+    }
     return ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withAlpha(alpha),
-            borderRadius: borderRadius,
-            border: bordered
-                ? Border.all(color: Colors.white.withAlpha(90), width: 1)
-                : null,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withAlpha(18),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: child,
-        ),
+        child: Container(decoration: decoration, child: child),
       ),
     );
   }

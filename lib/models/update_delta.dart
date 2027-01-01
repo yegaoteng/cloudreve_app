@@ -27,8 +27,10 @@ class UpdateDelta {
   /// 完整新包大小（用于展示省流比例）。
   final int apkSize;
 
-  /// 差分包下载地址（由发布 tag 与文件名拼出，走下载代理）。
-  final String patchUrl;
+  /// 差分包候选下载地址（多个代理源，按顺序尝试）。
+  final List<String> patchUrls;
+
+  String get patchUrl => patchUrls.isEmpty ? '' : patchUrls.first;
 
   const UpdateDelta({
     required this.fromVersion,
@@ -39,11 +41,11 @@ class UpdateDelta {
     required this.oldSha256,
     required this.newSha256,
     required this.apkSize,
-    this.patchUrl = '',
+    this.patchUrls = const [],
   });
 
   factory UpdateDelta.fromJson(Map<String, dynamic> json,
-      {String patchUrl = ''}) => UpdateDelta(
+      {List<String> patchUrls = const []}) => UpdateDelta(
         fromVersion: '${json['from_version'] ?? ''}',
         toVersion: '${json['to_version'] ?? ''}',
         patch: '${json['patch'] ?? ''}',
@@ -52,7 +54,7 @@ class UpdateDelta {
         oldSha256: '${json['old_sha256'] ?? ''}',
         newSha256: '${json['new_sha256'] ?? ''}',
         apkSize: (json['apk_size'] as num?)?.toInt() ?? 0,
-        patchUrl: patchUrl,
+        patchUrls: patchUrls,
       );
 
   /// 省下的流量比例 0～1。

@@ -60,6 +60,18 @@ class UpdateService {
     return _resolveAsset(_newest(atomReleases));
   }
 
+  /// 同一个 Release 资产的多个可达地址：v4 下载代理 / 检查代理 / 直连。
+  /// 省流更新的元信息与差分包都按这个顺序探测，任一代理不通就换下一个。
+  static List<String> assetUrlCandidates(String tag, String name) {
+    final raw = 'https://github.com/${UpdateService.defaultRepo}/releases/download/'
+        '${Uri.encodeComponent(tag)}/$name';
+    return [
+      '$_downloadProxy$raw',
+      '$_checkProxy$raw',
+      raw,
+    ];
+  }
+
   /// 读取该发布的省流差分包元信息（CI 发布时对比上一版 APK 生成）。
   ///
   /// 没有差分包、元信息不完整或差分包反而更大时返回 null，
@@ -67,38 +79,46 @@ class UpdateService {
   Future<UpdateDelta?> fetchDelta(AppRelease release) async {
     if (release.downloadUrl == null) return null;
     final manifestName = 'cloudreve-${release.version.raw}.delta.json';
-    final manifestUrl = _assetUrl(release.tag, manifestName);
-    try {
-      final response = await dio.get<String>(
-        manifestUrl,
-        options: Options(
-          responseType: ResponseType.plain,
-          headers: {'User-Agent': _userAgent},
-          receiveTimeout: const Duration(seconds: 15),
-        ),
-      );
-      final body = response.data;
-      if (body == null || body.isEmpty || body.trimLeft().startsWith('<')) {
-        return null;
+    for (final manifestUrl in assetUrlCandidates(release.tag, manifestName)) {
+      try {
+        final response = await dio.get<String>(
+          manifestUrl,
+          options: Options(
+            responseType: ResponseType.plain,
+            headers: {'User-Agent': _userAgent},
+            receiveTimeout: const Duration(seconds: 15),
+          ),
+        );
+        final body = response.data;
+        if (body == null || body.isEmpty || body.trimLeft().startsWith('<')) {
+          continue;
+        }
+        final parsed = jsonDecode(body);
+        if (parsed is! Map) continue;
+        final patchName = '${parsed['patch'] ?? ''}';
+        // 差分包沿用元信息成功的那个代理前缀，避免跨源重试。
+        final prefix = manifestUrl.substring(
+            0, manifestUrl.length - manifestName.length);
+        final delta = UpdateDelta.fromJson(parsed.cast<String, dynamic>(),
+            patchUrls: [
+              '$prefix$patchName',
+              ...assetUrlCandidates(release.tag, patchName),
+            ]);
+        if (delta.toVersion != release.versionLabel ||
+            !delta.patch.endsWith('.patch') ||
+            delta.patchSha256.isEmpty ||
+            delta.oldSha256.isEmpty ||
+            delta.newSha256.isEmpty) {
+          continue;
+        }
+        final fullSize = release.size ?? delta.apkSize;
+        if (fullSize <= 0 || delta.patchSize >= fullSize) continue;
+        return delta;
+      } catch (e) {
+        AppLogger.log.w('[Update] 差分包元信息源不可用：$e');
       }
-      final parsed = jsonDecode(body);
-      if (parsed is! Map) return null;
-      final delta = UpdateDelta.fromJson(parsed.cast<String, dynamic>(),
-          patchUrl: _assetUrl(release.tag, '${parsed['patch'] ?? ''}'));
-      if (delta.toVersion != release.versionLabel ||
-          !delta.patch.endsWith('.patch') ||
-          delta.patchSha256.isEmpty ||
-          delta.oldSha256.isEmpty ||
-          delta.newSha256.isEmpty) {
-        return null;
-      }
-      final fullSize = release.size ?? delta.apkSize;
-      if (fullSize <= 0 || delta.patchSize >= fullSize) return null;
-      return delta;
-    } catch (e) {
-      AppLogger.log.w('[Update] 无可用省流差分包：$e');
-      return null;
     }
+    return null;
   }
 
   // ---------- 数据源 ----------
