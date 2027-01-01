@@ -103,8 +103,7 @@ class _LiquidGlassState extends ConsumerState<LiquidGlass>
     if (!enabled) {
       return _content(context, glass: false);
     }
-    final scheme = Theme.of(context).colorScheme;
-    final base = widget.baseColor ?? scheme.primary;
+    final base = widget.baseColor;
 
     return ValueListenableBuilder<Offset?>(
       valueListenable: liquidLightSource,
@@ -133,8 +132,9 @@ class _LiquidGlassState extends ConsumerState<LiquidGlass>
             final t = _spring.value;
             final spring = const SpringCurve().transform(t);
             // 果冻压扁 + 松手回弹：1.05/0.93 → 1.0/1.0，一个过冲周期。
-            final sx = _pressed ? 1.05 : (1 + (spring - 1) * 0.05);
-            final sy = _pressed ? 0.93 : (1 + (spring - 1) * -0.07);
+            final resting = t == 0 || t == 1;
+            final sx = _pressed ? 1.05 : (resting ? 1.0 : (1 + (spring - 1) * 0.05));
+            final sy = _pressed ? 0.93 : (resting ? 1.0 : (1 + (spring - 1) * -0.07));
             return Transform(
               transform: Matrix4.diagonal3Values(sx, sy, 1.0),
               alignment: Alignment.center,
@@ -190,14 +190,14 @@ class _LiquidGlassState extends ConsumerState<LiquidGlass>
 /// 朝向光源的受光层、按下时的体积光核。
 class _GlassPainter extends CustomPainter {
   final double radius;
-  final Color color;
+  final Color? color;
   final double lit;
   final Alignment litAt;
   final double volume;
 
   const _GlassPainter({
     required this.radius,
-    required this.color,
+    this.color,
     required this.lit,
     required this.litAt,
     required this.volume,
@@ -208,7 +208,7 @@ class _GlassPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
 
-    // 白色 tint（偏白不偏灰）+ 底部内阴影形成「厚」感。
+    // 通透磨砂：极淡白 tint（不带任何主题色），底部略厚形成玻璃质感。
     canvas.drawRRect(
       rrect,
       Paint()
@@ -216,9 +216,9 @@ class _GlassPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            color.withAlpha(46),
-            color.withAlpha(30),
-            color.withAlpha(70),
+            Colors.white.withAlpha(20),
+            Colors.white.withAlpha(10),
+            Colors.white.withAlpha(30),
           ],
         ).createShader(rect),
     );
@@ -296,4 +296,208 @@ class _GlassPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _GlassPainter old) =>
       old.lit != lit || old.volume != volume || old.color != color;
+}
+
+/// 通透磨砂透光表面：液态玻璃 UI 下给布局、卡片、菜单、弹窗统一铺底。
+///
+/// 只做实时模糊 + 极淡白 tint + 边缘高光，不带任何主题色；
+/// 原版 UI 下直接返回 [child]，不改变原有外观。
+class FrostedSurface extends ConsumerWidget {
+  final Widget child;
+  final BorderRadius borderRadius;
+  final double blur;
+
+  /// 背景不透明度（0~255 的 alpha 值）。
+  final int alpha;
+
+  /// 是否绘制白色边缘高光（铺满整块的布局底板可关掉）。
+  final bool bordered;
+
+  const FrostedSurface({
+    super.key,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(Radius.circular(14)),
+    this.blur = 20,
+    this.alpha = 34,
+    this.bordered = true,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(uiStyleLiquidProvider)) return child;
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withAlpha(alpha),
+            borderRadius: borderRadius,
+            border: bordered
+                ? Border.all(color: Colors.white.withAlpha(90), width: 1)
+                : null,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withAlpha(18),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// 磨砂透光开关：液态玻璃 UI 下轨道与滑块都透出背景；原版 UI 仍用系统 SwitchListTile。
+class LiquidSwitchTile extends ConsumerWidget {
+  final Widget title;
+  final Widget? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool dense;
+  final EdgeInsetsGeometry contentPadding;
+
+  const LiquidSwitchTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+    this.dense = true,
+    this.contentPadding = EdgeInsets.zero,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(uiStyleLiquidProvider)) {
+      return SwitchListTile(
+        dense: dense,
+        contentPadding: contentPadding,
+        title: title,
+        subtitle: subtitle,
+        value: value,
+        onChanged: onChanged,
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: contentPadding,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DefaultTextStyle(
+                  style: TextStyle(
+                      fontSize: 13, color: scheme.onSurface),
+                  child: title,
+                ),
+                if (subtitle != null)
+                  DefaultTextStyle(
+                    style: TextStyle(
+                        fontSize: 10, color: scheme.onSurfaceVariant),
+                    child: subtitle!,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _FrostedSwitch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+class _FrostedSwitch extends StatefulWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const _FrostedSwitch({required this.value, required this.onChanged});
+
+  @override
+  State<_FrostedSwitch> createState() => _FrostedSwitchState();
+}
+
+class _FrostedSwitchState extends State<_FrostedSwitch>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+    value: widget.value ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(covariant _FrostedSwitch old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) {
+      widget.value ? _controller.forward() : _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: () => widget.onChanged(!widget.value),
+      child: SizedBox(
+        width: 52,
+        height: 30,
+        child: FrostedSurface(
+          borderRadius: BorderRadius.circular(15),
+          blur: 12,
+          alpha: widget.value ? 90 : 36,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final t = Curves.easeOutCubic.transform(_controller.value);
+              return Stack(
+                children: [
+                  // 选中时的极淡主色提示（仍是通透磨砂，不是实色块）。
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withAlpha((30 * t).toInt()),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 3 + t * 22,
+                    top: 3,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(225),
+                        shape: BoxShape.circle,
+                        boxShadow: const [
+                          BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 6,
+                              offset: Offset(0, 2))
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }

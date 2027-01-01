@@ -57,6 +57,7 @@ import 'share_history_page.dart';
 import 'share_viewer_page.dart';
 import 'trash_page.dart';
 import 'upload_queue_page.dart';
+import '../widgets/liquid_glass/liquid_glass.dart';
 
 /// 文件浏览主页。
 class HomePage extends ConsumerStatefulWidget {
@@ -1122,6 +1123,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final l10n = AppLocalizations.of(context);
     final user = ref.watch(authProvider).user;
     final browse = ref.watch(homeFileBrowserProvider);
+    final liquid = ref.watch(uiStyleLiquidProvider);
     // 只读不订阅：角标区域用 ListenableBuilder 单独订阅，避免主页每秒整体重建。
     final downloadManager = ref.read(downloadManagerProvider).manager;
     final uploadManager = ref.read(uploadManagerProvider).manager;
@@ -1226,7 +1228,29 @@ class _HomePageState extends ConsumerState<HomePage> {
               onOpenBreadcrumb: _openBreadcrumbPopup,
             ),
           ),
-          body: AnimatedSwitcher(
+          body: Stack(
+            children: [
+              // 液态玻璃下的通透渐变底：磨砂卡片 / 布局可以透出柔和色彩。
+              if (liquid)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Theme.of(context).colorScheme.primary.withAlpha(28),
+                          Theme.of(context)
+                              .colorScheme
+                              .primaryContainer
+                              .withAlpha(46),
+                          Theme.of(context).colorScheme.surface,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
             reverseDuration: const Duration(milliseconds: 220),
             switchInCurve: Curves.easeOutCubic,
@@ -1249,6 +1273,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               key: ValueKey(_bodyTransitionKey),
               child: _buildBody(),
             ),
+          ),
+            ],
           ),
         ),
       ),

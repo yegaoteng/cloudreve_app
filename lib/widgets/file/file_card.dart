@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/cloudreve_api.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/file_item.dart';
 import '../common/instant_ink.dart';
+import '../liquid_glass/liquid_glass.dart';
 import 'file_icon.dart';
 import 'file_thumbnail.dart';
 
@@ -16,7 +18,7 @@ String fileHeroTag(FileItem file, {String scope = ''}) =>
 
 /// 文件卡片（网格视图，纵向：名字行 + 缩略图）。
 /// 纯组件：通过 [onSelect] / [onOpen] 把交互传出去。
-class FileCard extends StatelessWidget {
+class FileCard extends ConsumerWidget {
   final FileItem file;
   final bool isSelected;
 
@@ -82,8 +84,13 @@ class FileCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final liquid = ref.watch(uiStyleLiquidProvider);
+    return FrostedSurface(
+      borderRadius: BorderRadius.circular(10),
+      blur: 16,
+      alpha: liquid ? 38 : 0,
+      child: Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         boxShadow: const [
@@ -95,7 +102,7 @@ class FileCard extends StatelessWidget {
         ],
       ),
       child: Material(
-        color: context.appColors.surface,
+        color: liquid ? Colors.white.withAlpha(30) : context.appColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: BorderSide(color: context.appColors.border),
@@ -175,6 +182,7 @@ class FileCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -41,6 +41,7 @@ class AppBarIconButton extends ConsumerWidget {
               height: 40,
               child: LiquidGlass(
                 blur: 8,
+                borderRadius: BorderRadius.circular(20),
                 onTap: onPressed,
                 child: Tooltip(
                   message: tooltip,

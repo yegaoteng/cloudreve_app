@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/cloudreve_api.dart';
 import '../../models/file_item.dart';
 import '../common/instant_ink.dart';
 import '../file/file_thumbnail.dart';
+import '../liquid_glass/liquid_glass.dart';
 import 'file_icon.dart';
 import 'file_item_icon.dart';
 import '../../core/i18n/app_localizations.dart';
@@ -11,7 +13,7 @@ import '../../core/i18n/app_localizations.dart';
 /// 文件列表行（列表视图）：左侧缩略图/选择按钮 + 名称 + 大小。
 ///
 /// 与网格卡片一致：点一下选中，点两下打开预览，长按弹出选项菜单。
-class FileListTile extends StatelessWidget {
+class FileListTile extends ConsumerWidget {
   final FileItem file;
   final bool isSelected;
   final VoidCallback onSelect;
@@ -44,9 +46,14 @@ class FileListTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    return InstantInk(
+    final liquid = ref.watch(uiStyleLiquidProvider);
+    return FrostedSurface(
+      borderRadius: BorderRadius.circular(10),
+      blur: 14,
+      alpha: liquid ? 28 : 0,
+      child: InstantInk(
       onTap: onSelect,
       onDoubleTap: onOpen,
       onLongPress: onLongPress,
@@ -64,13 +71,14 @@ class FileListTile extends StatelessWidget {
         title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(file.isFolder ? tr('文件夹') : formatSize(file.size)),
         selected: isSelected,
-        selectedTileColor: scheme.primary.withAlpha(46),
+        selectedTileColor: scheme.primary.withAlpha(liquid ? 24 : 46),
         trailing: showChevron && !selectionMode
             ? Icon(Icons.chevron_right,
                 size: 18, color: Theme.of(context).colorScheme.outline)
             : null,
         // 点击交给外层 InstantInk，避免手势竞争导致双击失效。
         onTap: null,
+      ),
       ),
     );
   }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../liquid_glass/liquid_glass.dart';
 
 /// 通用悬浮窗默认最大宽度（菜单 / 面板不再按屏幕档位强制取宽）。
 ///
@@ -15,7 +17,7 @@ const double defaultAppPopupWidth = 240;
 ///
 /// 默认宽度由内容决定，最大不超过 [defaultAppPopupWidth]；个别悬浮窗
 /// 需要固定 / 特殊宽度时传 [width]；任何情况下都不会超过屏幕宽度。
-class AppPopup extends StatelessWidget {
+class AppPopup extends ConsumerWidget {
   final Widget child;
 
   final EdgeInsetsGeometry padding;
@@ -35,16 +37,25 @@ class AppPopup extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final maxWidth = (width ?? defaultAppPopupWidth).clamp(0.0, screenWidth);
-    final content = Material(
-      color: context.appColors.surface,
+    final liquid = ref.watch(uiStyleLiquidProvider);
+    Widget content = Material(
+      color: liquid ? Colors.transparent : context.appColors.surface,
       borderRadius: BorderRadius.circular(12),
       elevation: elevation,
       clipBehavior: Clip.antiAlias,
       child: Padding(padding: padding, child: child),
     );
+    if (liquid) {
+      content = FrostedSurface(
+        borderRadius: BorderRadius.circular(12),
+        blur: 18,
+        alpha: 46,
+        child: content,
+      );
+    }
     if (width != null) {
       return SizedBox(width: maxWidth, child: content);
     }

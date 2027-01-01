@@ -1,23 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../liquid_glass/liquid_glass.dart';
 
 /// 设置页分组卡片：白底 + 圆角 + 细边框，子项沿纵向排列。
-class SettingsCard extends StatelessWidget {
+class SettingsCard extends ConsumerWidget {
   final List<Widget> children;
 
   const SettingsCard({super.key, required this.children});
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final liquid = ref.watch(uiStyleLiquidProvider);
+    return FrostedSurface(
+      borderRadius: BorderRadius.circular(10),
+      blur: 18,
+      alpha: liquid ? 40 : 0,
+      child: Container(
       decoration: BoxDecoration(
-        color: context.appColors.surface,
+        color: liquid ? Colors.white.withAlpha(24) : context.appColors.surface,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: context.appColors.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: children),
+      ),
     );
   }
 }

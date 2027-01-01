@@ -14,6 +14,7 @@ import '../providers/api_provider.dart';
 import '../providers/site_config_provider.dart';
 import '../widgets/file/file_icon.dart';
 import '../providers/settings_provider.dart';
+import '../widgets/liquid_glass/liquid_glass.dart';
 
 /// 管理面板分区（对齐官方仪表盘左侧导航 src/component/Admin/*）。
 enum AdminSection {
@@ -1570,7 +1571,7 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
     Widget child;
     switch (field.kind) {
       case AdminSettingKind.boolean:
-        child = SwitchListTile(
+        child = LiquidSwitchTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
           title: Text(adminKeyLabel(field.key),

@@ -68,11 +68,11 @@ class SegmentedSlider extends ConsumerWidget {
                     padding: const EdgeInsets.all(3),
                     child: liquid
                         ? LiquidGlass(
-                            baseColor: scheme.primary,
+                            // 透明玻璃：不带任何主题色 tint。
                             onTap: () => onChanged(index),
                             child: const SizedBox.expand(),
                           )
-                        : _SolidThumb(color: scheme.primary),
+                        : const _SolidThumb(),
                   ),
                 ),
               ),
@@ -94,9 +94,7 @@ class SegmentedSlider extends ConsumerWidget {
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                               color: i == index
-                                  ? (liquid
-                                      ? scheme.onPrimary
-                                      : Colors.white)
+                                  ? scheme.primary
                                   : const Color(0xFF8C8C8C),
                             ),
                             child: Text(
@@ -118,27 +116,27 @@ class SegmentedSlider extends ConsumerWidget {
   }
 }
 
-/// 纯色胶囊：顶部高光、底部内阴影、外阴影形成层次（非渐变的纯色面）。
+/// 透明磨砂滑块：不带颜色，靠顶部高光 / 底部内阴影 / 外阴影做层次感。
 class _SolidThumb extends StatelessWidget {
-  final Color color;
-  const _SolidThumb({required this.color});
+  const _SolidThumb();
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: color,
+        color: Colors.white.withAlpha(90),
         borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: Colors.white.withAlpha(150), width: 1),
         boxShadow: [
           BoxShadow(
-            color: color.withAlpha(90),
+            color: Colors.black.withAlpha(28),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
-          const BoxShadow(
-            color: Colors.black26,
-            blurRadius: 6,
-            offset: Offset(0, 3),
+          BoxShadow(
+            color: Colors.white.withAlpha(120),
+            blurRadius: 8,
+            offset: const Offset(0, -2),
           ),
         ],
       ),
@@ -154,7 +152,7 @@ class _SolidThumb extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(colors: [
                   Colors.white.withAlpha(0),
-                  Colors.white.withAlpha(120),
+                  Colors.white.withAlpha(190),
                   Colors.white.withAlpha(0),
                 ]),
                 borderRadius: BorderRadius.circular(1),
@@ -172,7 +170,7 @@ class _SolidThumb extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black.withAlpha(45)],
+                  colors: [Colors.transparent, Colors.black.withAlpha(30)],
                 ),
                 borderRadius: const BorderRadius.vertical(
                     bottom: Radius.circular(20)),

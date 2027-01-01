@@ -10,6 +10,7 @@ import '../../providers/api_provider.dart';
 import '../file/file_icon.dart';
 import '../file/view_panel.dart';
 import '../../core/i18n/app_localizations.dart';
+import '../liquid_glass/liquid_glass.dart';
 
 enum _PasswordMode { none, random, custom }
 
@@ -303,7 +304,7 @@ class _ShareCreateSheetState extends ConsumerState<ShareCreateSheet> {
           ),
         ],
         const SizedBox(height: 8),
-        SwitchListTile(
+        LiquidSwitchTile(
           value: _shareView,
           onChanged: (v) => setState(() => _shareView = v),
           title: Text(tr('允许查看分享设置'),
@@ -315,7 +316,7 @@ class _ShareCreateSheetState extends ConsumerState<ShareCreateSheet> {
           contentPadding: EdgeInsets.zero,
           activeColor: Theme.of(context).colorScheme.primary,
         ),
-        SwitchListTile(
+        LiquidSwitchTile(
           value: _showReadme,
           onChanged: (v) => setState(() => _showReadme = v),
           title: Text(tr('展示 README 文件'),
@@ -327,7 +328,7 @@ class _ShareCreateSheetState extends ConsumerState<ShareCreateSheet> {
           contentPadding: EdgeInsets.zero,
           activeColor: Theme.of(context).colorScheme.primary,
         ),
-        SwitchListTile(
+        LiquidSwitchTile(
           value: _expireEnabled,
           onChanged: (v) => setState(() => _expireEnabled = v),
           title: Text(tr('超时自动过期'),

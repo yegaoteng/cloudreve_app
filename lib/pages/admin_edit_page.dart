@@ -8,6 +8,7 @@ import '../core/i18n/admin_zh.dart';
 import '../core/network/api_exception.dart';
 import '../core/theme/app_colors.dart';
 import '../providers/api_provider.dart';
+import '../widgets/liquid_glass/liquid_glass.dart';
 
 /// 管理面板条目的原生编辑页：仿官方 EditGroup / EditStoragePolicy /
 /// EditNode / EditOAuthClient 的表单，字段来自条目详情，全部属性都可修改。
@@ -331,7 +332,7 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
       return _capacityField(key);
     }
     if (value is bool) {
-      return SwitchListTile(
+      return LiquidSwitchTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
         title: Text(adminKeyLabel(key), style: const TextStyle(fontSize: 12)),

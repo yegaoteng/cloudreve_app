@@ -4,6 +4,7 @@ import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../providers/directory_provider.dart';
 import '../common/toolbar_action_group.dart';
+import '../liquid_glass/liquid_glass.dart';
 import '../navigation/breadcrumb.dart';
 
 /// 主页顶部工具栏：面包屑 + 视图/排序/更多按钮组。
@@ -57,7 +58,12 @@ class HomeToolbar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return FrostedSurface(
+      borderRadius: BorderRadius.zero,
+      blur: 14,
+      alpha: 24,
+      bordered: false,
+      child: Container(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       decoration: BoxDecoration(
         border: Border(
@@ -100,6 +106,7 @@ class HomeToolbar extends StatelessWidget implements PreferredSizeWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }

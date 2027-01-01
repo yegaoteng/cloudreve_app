@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/file_item.dart';
 import 'file_icon.dart';
 import 'file_item_icon.dart';
+import '../liquid_glass/liquid_glass.dart';
 
 /// 文件夹卡片（横向：图标 + 名字，长按进入选择）。
 ///
 /// [selectionMode] 为 true 时（已有多选项），单击同样是切换选择，而不是进入目录。
-class FolderCard extends StatelessWidget {
+class FolderCard extends ConsumerWidget {
   final FileItem folder;
   final bool isSelected;
   final bool selectionMode;
@@ -27,9 +29,14 @@ class FolderCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: context.appColors.surfaceMuted,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final liquid = ref.watch(uiStyleLiquidProvider);
+    return FrostedSurface(
+      borderRadius: BorderRadius.circular(8),
+      blur: 14,
+      alpha: liquid ? 34 : 0,
+      child: Material(
+      color: liquid ? Colors.white.withAlpha(26) : context.appColors.surfaceMuted,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
       ),
@@ -67,6 +74,7 @@ class FolderCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

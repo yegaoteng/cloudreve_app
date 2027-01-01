@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/i18n/app_localizations.dart';
 import '../../models/file_item.dart';
+import '../liquid_glass/liquid_glass.dart';
 
 /// 官方 ContextMenu.tsx 的全部动作项（5 个分组 + 三个级联子菜单）。
 enum FileContextAction {
@@ -219,6 +220,7 @@ Future<void> showFileContextMenu(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    backgroundColor: Colors.transparent,
     builder: (_) => _FileContextSheet(
       file: file,
       hasSelection: hasSelection,
@@ -264,7 +266,11 @@ class _FileContextSheetState extends State<_FileContextSheet> {
             .expand((e) => [e])
             .toList()
         : <List<_Entry>>[_submenus[_submenu]!];
-    return SafeArea(
+    return FrostedSurface(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      blur: 22,
+      alpha: 60,
+      child: SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.78,
@@ -334,6 +340,7 @@ class _FileContextSheetState extends State<_FileContextSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

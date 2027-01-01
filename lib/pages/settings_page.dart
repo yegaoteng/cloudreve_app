@@ -5,6 +5,7 @@ import '../core/i18n/app_localizations.dart';
 import '../core/theme/app_colors.dart';
 import '../providers/settings_provider.dart';
 import '../widgets/common/section_title.dart';
+import '../widgets/liquid_glass/liquid_glass.dart';
 
 /// 下载设置页面（从下载页右上角「更多 → 下载设置」进入）。
 class SettingsPage extends ConsumerWidget {
@@ -42,7 +43,7 @@ class SettingsPage extends ConsumerWidget {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                SwitchListTile(
+                LiquidSwitchTile(
                   value: settings.multiThreadDownload,
                   activeColor: Theme.of(context).colorScheme.primary,
                   title: Text(
