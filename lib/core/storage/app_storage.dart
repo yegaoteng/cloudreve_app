@@ -32,6 +32,7 @@ class AppStorage {
   static const _kBackgroundPath = 'background_path';
   static const _kBackgroundDim = 'background_dim';
   static const _kBackgroundBlur = 'background_blur';
+  static const _kUploadPolicyId = 'upload_policy_id';
 
   AppStorage(this._prefs, this._secure);
 
@@ -55,6 +56,11 @@ class AppStorage {
   double getBackgroundBlur() => _prefs.getDouble(_kBackgroundBlur) ?? 0;
   Future<void> setBackgroundBlur(double v) =>
       _prefs.setDouble(_kBackgroundBlur, v);
+
+  // ---------- 上传存储策略（仅管理员可切换） ----------
+  String getUploadPolicyId() => _prefs.getString(_kUploadPolicyId) ?? '';
+  Future<void> setUploadPolicyId(String v) =>
+      _prefs.setString(_kUploadPolicyId, v);
 
   // ---------- 主题 ----------
   String getThemeMode() => _prefs.getString(_kThemeMode) ?? 'system';

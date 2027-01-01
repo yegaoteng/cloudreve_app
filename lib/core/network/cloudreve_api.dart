@@ -709,10 +709,13 @@ class CloudreveApi {
     int? lastModified,
     String? mimeType,
     String? entityType,
+    String? policyId,
   }) async {
     final data = await _put('file/upload', data: {
       'uri': uri,
       'size': size,
+      // 官方 UploadSessionRequest.policy_id 为 string，空串表示跟随目录默认。
+      if (policyId != null && policyId.isNotEmpty) 'policy_id': policyId,
       if (lastModified != null) 'last_modified': lastModified,
       if (mimeType != null) 'mime_type': mimeType,
       if (entityType != null) 'entity_type': entityType,
@@ -874,12 +877,14 @@ class CloudreveApi {
     int pageSize = 20,
     String orderBy = '',
     String orderDirection = '',
+    Map<String, String>? conditions,
   }) async {
     final data = await _post('admin/$path', data: {
       'page': page,
       'page_size': pageSize,
       'order_by': orderBy,
       'order_direction': orderDirection,
+      if (conditions != null) 'conditions': conditions,
     });
     return AdminListResult.fromJson(
         data is Map ? data.cast<String, dynamic>() : null, rowsKey);

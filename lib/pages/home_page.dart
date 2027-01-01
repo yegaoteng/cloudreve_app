@@ -20,6 +20,7 @@ import '../providers/directory_provider.dart';
 import '../providers/download_provider.dart';
 import '../providers/file_browser_provider.dart';
 import '../providers/settings_provider.dart';
+import '../providers/storage_policy_provider.dart';
 import '../providers/upload_provider.dart';
 import '../widgets/common/app_bar_icon_button.dart';
 import '../widgets/common/error_view.dart';
@@ -105,7 +106,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// 目录切换动画的标识：选择状态、视图模式等变化不触发缩放。
   String get _bodyTransitionKey {
     final mode = _sharedWithMe ? 'shared' : (_category?.name ?? 'files');
-    return '$mode|$_path|${_searchKeyword.trim()}';
+    return '$mode|$_path|${_searchKeyword.trim()}|${_browse.policyFilter}';
   }
 
   /// 浏览状态（路径 / 视图 / 选择），由 [homeFileBrowserProvider] 持有。
@@ -247,6 +248,10 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _refresh() {
+    if (_browse.policyFilter.isNotEmpty) {
+      ref.invalidate(policyFilesProvider(_browse.policyFilter));
+      return;
+    }
     if (_sharedWithMe) {
       ref.invalidate(sharedWithMeProvider);
       return;
@@ -269,6 +274,11 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   /// 当前页面展示的文件列表（与我共享 / 搜索 / 分类 / 普通目录）。
   List<FileItem> _currentFiles() {
+    final policyFilter = _browse.policyFilter;
+    if (policyFilter.isNotEmpty) {
+      return ref.read(policyFilesProvider(policyFilter)).valueOrNull ??
+          const <FileItem>[];
+    }
     if (_sharedWithMe) {
       return _shapeSharedFiles(
         ref.read(sharedWithMeProvider).valueOrNull ?? const [],
@@ -876,11 +886,27 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  void _openSortMenu() {
-    showSortMenu(
+  Future<void> _openSortMenu() async {
+    final isAdmin = ref.read(authProvider).user?.isAdmin ?? false;
+    var policies = const <AdminPolicy>[];
+    if (isAdmin) {
+      try {
+        policies = await ref.read(adminPoliciesProvider.future);
+      } catch (_) {
+        policies = const <AdminPolicy>[];
+      }
+    }
+    if (!mounted) return;
+    await showSortMenu(
       context,
       anchorKey: _sortButtonKey,
       selected: _browse.sortKey,
+      policies: policies,
+      policyFilter: _browse.policyFilter,
+      onPolicySelected: (id) {
+        _browseCtrl.setPolicyFilter(id);
+        if (id.isNotEmpty) ref.invalidate(policyFilesProvider(id));
+      },
       onSelected: (key) {
         _browseCtrl.setSortKey(key);
         _syncViewToServer();
@@ -1234,7 +1260,9 @@ class _HomePageState extends ConsumerState<HomePage> {
               moreButtonKey: _moreMenuKey,
               onNavigate: _navigateToDepth,
               onToggleView: _openViewPanel,
-              onSort: _openSortMenu,
+              onSort: () {
+                _openSortMenu();
+              },
               onMore: _openMoreMenu,
               onOpenBreadcrumb: _openBreadcrumbPopup,
             ),
@@ -1295,6 +1323,20 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget _buildBody() {
     final keyword = _searchKeyword.trim();
     final category = _category;
+
+    // 按存储策略筛选：官方后台 conditions.file_policy 的扁平文件列表。
+    final policyFilter = _browse.policyFilter;
+    if (policyFilter.isNotEmpty) {
+      final filesAsync = ref.watch(policyFilesProvider(policyFilter));
+      return filesAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView(message: e.toString(), onRetry: _refresh),
+        data: (files) => RefreshIndicator(
+          onRefresh: () async => _refresh(),
+          child: _buildListing(DirectoryListing(files: files)),
+        ),
+      );
+    }
 
     if (_sharedWithMe) {
       final filesAsync = ref.watch(sharedWithMeProvider);

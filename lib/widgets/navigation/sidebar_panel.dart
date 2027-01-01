@@ -11,6 +11,7 @@ import '../common/cloud_folder_tree_browser.dart';
 import '../common/site_logo.dart';
 import '../file/file_icon.dart';
 import '../file/file_item_icon.dart';
+import 'policy_pill_nav.dart';
 
 /// 悬浮侧边栏面板（独立组件）。
 ///
@@ -197,6 +198,8 @@ class _SidebarPanelState extends ConsumerState<SidebarPanel> {
           icon: Icons.settings_outlined,
           label: l10n.t('设置'),
           onTap: widget.onSettings ?? widget.onPlaceholder),
+      // 胶囊切换：仅管理员显示的上传存储策略快捷滑块。
+      const PolicyPillNav(),
     ];
   }
 

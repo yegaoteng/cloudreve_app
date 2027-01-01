@@ -25,6 +25,7 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
   UploadManager({
     required this.storage,
     required this.apiOf,
+    this.policyIdOf,
     List<UploadStrategy>? strategies,
   }) : _strategies = strategies ??
             [
@@ -38,6 +39,9 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
 
   final AppStorage storage;
   final UploadApiProvider apiOf;
+
+  /// 当前上传使用的存储策略 ID（仅管理员切换；返回 null / 空串 = 跟随目录默认）。
+  final String? Function()? policyIdOf;
   final List<UploadStrategy> _strategies;
 
   final List<UploadTask> _tasks = [];
@@ -467,6 +471,7 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
       size: task.totalSize,
       lastModified: task.lastModified,
       entityType: _overwrite ? 'version' : null,
+      policyId: policyIdOf?.call(),
     );
   }
 

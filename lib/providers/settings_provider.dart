@@ -28,6 +28,9 @@ class AppSettings {
   /// 界面风格：classic（原版）/ liquid（液态玻璃）。
   final String uiStyle;
 
+  /// 上传时使用的存储策略 ID（空串 = 跟随目录默认，仅管理员可用）。
+  final String uploadPolicyId;
+
   const AppSettings({
     this.themeMode = 'system',
     this.language = AppLanguage.system,
@@ -36,6 +39,7 @@ class AppSettings {
     this.updateCheckInterval = UpdateCheckInterval.launch,
     this.siteSource = 'origin',
     this.uiStyle = 'classic',
+    this.uploadPolicyId = '',
   });
 
   AppSettings copyWith({
@@ -46,6 +50,7 @@ class AppSettings {
     UpdateCheckInterval? updateCheckInterval,
     String? siteSource,
     String? uiStyle,
+    String? uploadPolicyId,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -55,6 +60,7 @@ class AppSettings {
         updateCheckInterval: updateCheckInterval ?? this.updateCheckInterval,
         siteSource: siteSource ?? this.siteSource,
         uiStyle: uiStyle ?? this.uiStyle,
+        uploadPolicyId: uploadPolicyId ?? this.uploadPolicyId,
       );
 }
 
@@ -74,6 +80,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
           UpdateCheckInterval.fromValue(storage.getUpdateCheckInterval()),
       siteSource: storage.getSiteSource(),
       uiStyle: storage.getUiStyle(),
+      uploadPolicyId: storage.getUploadPolicyId(),
     );
   }
 
@@ -101,6 +108,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setUiStyle(String style) async {
     state = state.copyWith(uiStyle: style);
     await ref.read(storageProvider).setUiStyle(style);
+  }
+
+  Future<void> setUploadPolicyId(String id) async {
+    state = state.copyWith(uploadPolicyId: id);
+    await ref.read(storageProvider).setUploadPolicyId(id);
   }
 
   Future<void> setSiteSource(String source) async {

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/upload/upload_manager.dart';
 import '../core/upload/upload_strategy.dart';
 import 'api_provider.dart';
+import 'auth_provider.dart';
+import 'settings_provider.dart';
 import 'storage_provider.dart';
 
 /// 上传管理器状态包装：每次任务变化都生成新对象，确保 Riverpod 一定通知 UI。
@@ -28,6 +30,12 @@ class UploadManagerNotifier extends Notifier<UploadManagerState> {
     final manager = UploadManager(
       storage: ref.watch(storageProvider),
       apiOf: () => ref.read(apiProvider),
+      policyIdOf: () {
+        final isAdmin = ref.read(authProvider).user?.isAdmin ?? false;
+        if (!isAdmin) return null;
+        final id = ref.read(settingsProvider).uploadPolicyId;
+        return id.isEmpty ? null : id;
+      },
     );
     _manager = manager;
     manager.init();

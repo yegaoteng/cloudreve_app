@@ -211,3 +211,9 @@ Release 里的 `cloudreve-<版本>-unsigned.ipa` 是**未签名**包，不能像
 ## beta.24 重命名输入框安全键盘修复
 
 重命名 / 新建文件夹共用的名称输入框原先设了 `autocorrect: false` 与 `enableSuggestions: false`，Flutter Android 引擎会据此给输入框打上 `TYPE_TEXT_FLAG_NO_SUGGESTIONS`（部分机型还会叠加 `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`），国产输入法（搜狗 / 百度 / 讯飞等）识别为敏感字段后自动切到「安全密码键盘」，导致中文候选、剪贴板与云输入不可用。现改为显式 `TextInputType.text`、开启联想与个性化学习，恢复普通中文键盘；密码类输入框不受影响。
+
+## beta.25 按存储策略筛选与胶囊切换快捷滑块
+
+- **排序 / 筛选栏新增「按存储策略筛选」**：管理员在原来的 8 项排序下方多出策略分组（全部策略 + 各存储策略），选中后按官方 `POST /admin/file` 的 `conditions.file_policy` 拉取该策略下的文件列表；普通用户与策略接口失败时保持原有 8 项不变。
+- **侧边栏胶囊切换滑块**：放在「设置」下面，仅管理员显示（普通用户完全不渲染）。等宽 64px 网格底层放胶囊，切换索引 idx 时以 `translateX(idx * 64)` 滑移，460ms、`cubic-bezier(0.22, 1, 0.36, 1)`；按钮同步 Semantics `selected`（对应 aria-current）与文字对比度；开启「减少动态」时 duration 归零直接落位。胶囊只是底层装饰，声明式渲染，动画异常时按钮与文字仍可见可点。
+- **上传跟随所选策略**：滑块选中的策略 ID 持久化到本地，创建上传会话时按官方 `UploadSessionRequest.policy_id` 提交；「默认」或不具管理员身份时不带该字段，沿用目录默认策略。

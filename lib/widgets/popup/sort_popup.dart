@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
+import '../../providers/storage_policy_provider.dart';
 import 'app_popup.dart';
 
 /// 排序选项。
@@ -27,12 +28,44 @@ const sortOptions = [
 ];
 
 /// 排序菜单（纯组件：把选中的排序 key 通过 [onSelected] 传出）。
+///
+/// 管理员额外显示「按存储策略筛选」分组：选中项以 `policy:<id>` 形式回传，
+/// 空 id 表示清除筛选。普通用户或策略列表加载失败时保持原有 8 项排序不变。
 class SortPopup extends StatelessWidget {
   final String selected;
   final ValueChanged<String> onSelected;
+  final List<AdminPolicy> policies;
+  final String policyFilter;
 
-  const SortPopup(
-      {super.key, required this.selected, required this.onSelected});
+  const SortPopup({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+    this.policies = const [],
+    this.policyFilter = '',
+  });
+
+  Widget _row(BuildContext context, String label, bool checked, VoidCallback onTap) =>
+      InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(tr(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 14, color: context.appColors.textPrimary)),
+              ),
+              if (checked)
+                Icon(Icons.check,
+                    size: 14, color: context.appColors.textPrimary),
+            ],
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -42,30 +75,25 @@ class SortPopup extends StatelessWidget {
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final opt in sortOptions)
-                InkWell(
-                  onTap: () => onSelected(opt.key),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(tr(opt.label),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  color: context.appColors.textPrimary)),
-                        ),
-                        if (selected == opt.key)
-                          Icon(Icons.check,
-                              size: 14, color: context.appColors.textPrimary),
-                      ],
-                    ),
-                  ),
+                _row(context, opt.label, selected == opt.key,
+                    () => onSelected(opt.key)),
+              if (policies.isNotEmpty) ...[
+                Divider(height: 1, color: context.appColors.border),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: Text(tr('按存储策略筛选'),
+                      style: TextStyle(
+                          fontSize: 11, color: context.appColors.textMuted)),
                 ),
+                _row(context, '全部策略', policyFilter.isEmpty,
+                    () => onSelected('policy:')),
+                for (final policy in policies)
+                  _row(context, policy.name, policyFilter == policy.id,
+                      () => onSelected('policy:${policy.id}')),
+              ],
             ],
           ),
         ),
@@ -77,11 +105,15 @@ class SortPopup extends StatelessWidget {
 /// 以 [anchorKey] 为锚点弹出排序菜单，选中后通过 [onSelected] 传出 key。
 ///
 /// 主页与分享页共用；锚定按钮本身，避免各页再算固定坐标。
+/// `policy:` 前缀的结果交给 [onPolicySelected] 处理存储策略筛选。
 Future<void> showSortMenu(
   BuildContext context, {
   required GlobalKey anchorKey,
   required String selected,
   required ValueChanged<String> onSelected,
+  List<AdminPolicy> policies = const [],
+  String policyFilter = '',
+  ValueChanged<String>? onPolicySelected,
 }) async {
   final key = await showAppPopup<String>(
     context: context,
@@ -89,9 +121,15 @@ Future<void> showSortMenu(
     builder: (dialogContext) => SortPopup(
       selected: selected,
       onSelected: (value) => Navigator.of(dialogContext).pop(value),
+      policies: policies,
+      policyFilter: policyFilter,
     ),
   );
   if (key == null) return;
+  if (key.startsWith('policy:')) {
+    onPolicySelected?.call(key.substring(7));
+    return;
+  }
   onSelected(key);
 }
 

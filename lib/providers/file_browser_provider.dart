@@ -22,6 +22,9 @@ class FileBrowserState {
   /// 排序 key；空串表示不指定排序（沿用服务端默认）。
   final String sortKey;
 
+  /// 按存储策略筛选的策略 ID；空串表示不筛选（仅管理员可用）。
+  final String policyFilter;
+
   /// 已选中的文件 path 集合。
   final Set<String> selectedPaths;
 
@@ -31,6 +34,7 @@ class FileBrowserState {
     this.thumbnails = true,
     this.pageSize = 500,
     this.sortKey = '',
+    this.policyFilter = '',
     this.selectedPaths = const {},
   });
 
@@ -42,6 +46,7 @@ class FileBrowserState {
     bool? thumbnails,
     int? pageSize,
     String? sortKey,
+    String? policyFilter,
     Set<String>? selectedPaths,
   }) {
     return FileBrowserState(
@@ -50,6 +55,7 @@ class FileBrowserState {
       thumbnails: thumbnails ?? this.thumbnails,
       pageSize: pageSize ?? this.pageSize,
       sortKey: sortKey ?? this.sortKey,
+      policyFilter: policyFilter ?? this.policyFilter,
       selectedPaths: selectedPaths ?? this.selectedPaths,
     );
   }
@@ -97,6 +103,8 @@ class FileBrowserController extends Notifier<FileBrowserState> {
   void setPageSize(int value) => state = state.copyWith(pageSize: value);
 
   void setSortKey(String key) => state = state.copyWith(sortKey: key);
+
+  void setPolicyFilter(String id) => state = state.copyWith(policyFilter: id);
 
   void toggleSelect(String path) {
     final next = Set<String>.of(state.selectedPaths);
