@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/circle_reveal.dart';
 import '../../providers/settings_provider.dart';
 import 'app_popup.dart';
 import 'popup_item.dart';
@@ -59,7 +60,18 @@ Future<void> showThemePicker({
     ),
   );
   if (selected == null || !context.mounted) return;
-  await ref.read(settingsProvider.notifier).setThemeMode(selected);
+  // 从触发行的中心开始圆形扩散；不支特殊效果时自动退化为直接切换。
+  Offset origin = Offset.zero;
+  final anchor = anchorKey.currentContext?.findRenderObject();
+  if (anchor is RenderBox && anchor.hasSize) {
+    origin = anchor.localToGlobal(anchor.size.center(Offset.zero));
+  }
+  await setThemeModeWithCircleReveal(
+    context: context,
+    ref: ref,
+    mode: selected,
+    origin: origin,
+  );
 }
 
 /// 主题切换按钮：点按后以自身为锚点弹出 [ThemeModePopup]。

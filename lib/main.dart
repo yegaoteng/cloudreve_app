@@ -9,6 +9,7 @@ import 'core/network/fixed_site.dart';
 import 'core/network/tls_override.dart';
 import 'core/storage/app_storage.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/circle_reveal.dart';
 import 'pages/root_page.dart';
 import 'providers/settings_provider.dart';
 import 'providers/site_config_provider.dart';
@@ -70,7 +71,11 @@ class CloudreveApp extends ConsumerWidget {
       // 系统语言不是中文时统一回退英文。
       localeResolutionCallback: (locale, supported) =>
           AppLocalizations.resolveLocale(locale),
-      home: const UpdateDownloadWatcher(child: RootPage()),
+      // 圆形扩散换肤只作用于这块内容区域，弹窗与提示条不受影响。
+      home: CircleRevealScope(
+        controller: ref.watch(circleRevealControllerProvider),
+        child: const UpdateDownloadWatcher(child: RootPage()),
+      ),
     );
   }
 }

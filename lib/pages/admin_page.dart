@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/i18n/app_localizations.dart';
 import '../core/network/api_exception.dart';
 import '../core/i18n/admin_zh.dart';
+import '../core/i18n/admin_form_zh.dart';
 import 'admin_edit_page.dart';
 import '../core/network/fixed_site.dart';
 import '../core/theme/app_colors.dart';
@@ -840,6 +841,8 @@ class _ListViewState extends ConsumerState<_ListView> {
   Object? _error;
   bool _loading = true;
   int _page = 1;
+  String _filter = '';
+  bool _showFilter = false;
 
   @override
   void initState() {
@@ -848,6 +851,13 @@ class _ListViewState extends ConsumerState<_ListView> {
   }
 
   Future<void> _load() async {
+    if (_group == '增值服务') {
+      setState(() {
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -875,6 +885,14 @@ class _ListViewState extends ConsumerState<_ListView> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  List<Map<String, dynamic>> _visible(AdminListResult result) {
+    if (_filter.isEmpty) return result.rows;
+    final q = _filter.toLowerCase();
+    return result.rows
+        .where((row) => jsonEncode(row).toLowerCase().contains(q))
+        .toList();
   }
 
   void _goPage(int page) {
@@ -953,7 +971,7 @@ class _ListViewState extends ConsumerState<_ListView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(adminKeyLabel(entry.key),
+                            Text(adminFormLabel(widget.def.wrapKey ?? '', entry.key),
                                 style: TextStyle(
                                     fontSize: 11,
                                     color: Theme.of(context)
@@ -1018,10 +1036,15 @@ class _ListViewState extends ConsumerState<_ListView> {
             children: [
               if (widget.def.wrapKey != null)
                 IconButton(
-                  tooltip: l10n.t('新增'),
+                  tooltip: adminCreateLabel(widget.def.label),
                   icon: const Icon(Icons.add, size: 18),
                   onPressed: _create,
                 ),
+              IconButton(
+                tooltip: l10n.t('过滤'),
+                icon: const Icon(Icons.filter_list, size: 18),
+                onPressed: () => setState(() => _showFilter = !_showFilter),
+              ),
               IconButton(
                 tooltip: l10n.t('刷新'),
                 icon: const Icon(Icons.refresh, size: 18),
@@ -1034,15 +1057,29 @@ class _ListViewState extends ConsumerState<_ListView> {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (_showFilter)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          decoration: InputDecoration(
+                            isDense: true,
+                            prefixIcon: const Icon(Icons.filter_list, size: 18),
+                            hintText: l10n.t('过滤'),
+                            border: const OutlineInputBorder(),
+                          ),
+                          onChanged: (v) => setState(() => _filter = v.trim()),
+                        ),
+                      ),
+                    _AdminTableHeader(label: widget.def.label),
                     if (_error != null)
                       _LoadingOrError(error: _error, onRetry: _load)
-                    else if (result == null || result.rows.isEmpty)
+                    else if (result == null || _visible(result).isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(32),
                         child: Center(child: Text(l10n.t('暂无数据'))),
                       )
                     else
-                      for (final row in result.rows)
+                      for (final row in _visible(result))
                         _AdminRow(
                           widget.def.section,
                           row,
@@ -1106,6 +1143,37 @@ String _queueName(String name) {
   }
 }
 
+/// 官方管理列表的表头（UserSetting / GroupSetting / TaskList 等的列名）。
+class _AdminTableHeader extends StatelessWidget {
+  final String label;
+  const _AdminTableHeader({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = adminColumnLabels[label] ?? const <String>[];
+    if (columns.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final column in columns)
+              SizedBox(
+                width: 96,
+                child: Text(column,
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 一行列表项：按分区从官方 dashboard.ts 的字段里取标题 / 副标题。
 class _AdminRow extends StatelessWidget {
   final AdminSection section;
@@ -1134,58 +1202,58 @@ class _AdminRow extends StatelessWidget {
         final nick = _str('nick').isNotEmpty ? _str('nick') : _str('email');
         return (
           nick,
-          '${_str('email')}  ·  ${_nested('edges', 'group')}'
-              '${_str('status').isNotEmpty ? '  ·  ${adminOptionLabel(_str('status'))}' : ''}',
+          'Email：${_str('email')}  ·  用户组：${_nested('edges', 'group')}'
+              '${_str('status').isNotEmpty ? '  ·  用户状态：${adminOptionLabel(_str('status'))}' : ''}',
           _str('created_at').split('T').first
         );
       case AdminSection.groups:
         return (
           _str('name'),
-          '${_str('total_users')} 用户  ·  容量 ${formatSize(_int('max_storage'))}',
+          '下属用户数：${_str('total_users')}  ·  最大容量 ${formatSize(_int('max_storage'))}',
           ''
         );
       case AdminSection.policies:
         return (
           _str('name'),
-          '${adminOptionLabel(_str('type'))}  ·  ${_str('entities_count')} 个文件实体  ·  ${formatSize(_int('entities_size'))}',
+          '类型：${adminOptionLabel(_str('type'))}  ·  文件实体：${_str('entities_count')}  ·  占用空间：${formatSize(_int('entities_size'))}',
           ''
         );
       case AdminSection.files:
         return (
           _str('name'),
-          '${formatSize(_int('size'))}  ·  ${_nested('edges', 'owner')}',
+          '大小：${formatSize(_int('size'))}  ·  所有者：${_nested('edges', 'owner')}',
           _str('created_at').split('T').first
         );
       case AdminSection.entities:
         return (
           _str('source').isNotEmpty ? _str('source') : _str('id'),
-          '${formatSize(_int('size'))}  ·  引用 ${_str('reference_count')}',
+          '大小：${formatSize(_int('size'))}  ·  引用次数：${_str('reference_count')}',
           ''
         );
       case AdminSection.shares:
         return (
           _str('share_link').isNotEmpty ? _str('share_link') : _str('id'),
-          '浏览 ${_str('views')}  ·  下载 ${_str('downloads')}'
-              '${_str('expires').isNotEmpty ? '  ·  ${_str('expires').split('T').first}' : ''}',
+          '浏览：${_str('views')}  ·  下载：${_str('downloads')}'
+              '${_str('expires').isNotEmpty ? '  ·  自动过期：${_str('expires').split('T').first}' : ''}',
           ''
         );
       case AdminSection.tasks:
         return (
           _str('type').isNotEmpty ? _str('type') : _str('id'),
-          '${adminOptionLabel(_str('status'))}  ·  ${_nested('public_state', 'error')}'
-              '${_str('created_at').isNotEmpty ? '  ·  ${_str('created_at').split('T').first}' : ''}',
+          '状态：${adminOptionLabel(_str('status'))}  ·  错误：${_nested('public_state', 'error')}'
+              '${_str('created_at').isNotEmpty ? '  ·  创建于：${_str('created_at').split('T').first}' : ''}',
           ''
         );
       case AdminSection.nodes:
         return (
           _str('name').isNotEmpty ? _str('name') : _str('id'),
-          '${adminOptionLabel(_str('type'))}  ·  ${adminOptionLabel(_str('status'))}  ·  ${_str('server')}',
+          '节点状态：${adminOptionLabel(_str('status'))}  ·  节点类型：${adminOptionLabel(_str('type'))}  ·  节点地址：${_str('server')}',
           ''
         );
       case AdminSection.oauthClients:
         return (
           _str('name').isNotEmpty ? _str('name') : _str('guid'),
-          '${_str('guid')}  ·  ${row['is_enabled'] == true ? '启用' : '停用'}',
+          'Client ID：${_str('guid')}  ·  状态：${row['is_enabled'] == true ? '已启用' : '停用'}',
           ''
         );
       default:
@@ -1209,7 +1277,7 @@ class _AdminRow extends StatelessWidget {
       if (e.value is Map || e.value is List) continue;
       final text = '${e.value}';
       if (text.isEmpty || text.length > 40) continue;
-      parts.add('${adminKeyLabel(e.key)}: ${adminOptionLabel(text)}');
+      parts.add('${adminFormLabel(_def(section).wrapKey ?? '', e.key)}: ${adminOptionLabel(text)}');
       if (parts.length >= 3) break;
     }
     return parts.isEmpty ? '' : '  ·  ${parts.join('  ·  ')}';
@@ -1524,6 +1592,63 @@ const Map<String, List<_OfficialSection>> _officialSections = {
       'headless_bottom_html', 'sidebar_bottom_html'
     ]),
   ],
+  '文件系统': [
+    _OfficialSection('常规', [
+      'maxEditSize', 'max_page_size', 'use_cursor_pagination',
+      'max_batched_file', 'max_recursive_searched_folder'
+    ]),
+    _OfficialSection('参数', [
+      'cron_trash_bin_collect', 'cron_entity_collect',
+      'public_resource_maxage', 'archive_timeout',
+      'upload_session_timeout', 'slave_api_timeout',
+      'folder_props_timeout', 'chunk_retries',
+      'use_temp_chunk_buffer', 'max_parallel_transfer',
+      'cron_oauth_cred_refresh', 'viewer_session_timeout',
+      'entity_url_default_ttl', 'entity_url_cache_margin'
+    ]),
+    _OfficialSection('文件预览与图标', [
+      'map_provider', 'map_google_tile_type', 'map_mapbox_ak',
+      'mime_mapping', 'explorer_category_image_query',
+      'explorer_category_video_query', 'explorer_category_audio_query',
+      'explorer_category_document_query'
+    ]),
+    _OfficialSection('加密与事件推送', [
+      'encrypt_master_key_vault', 'encrypt_master_key_file',
+      'show_encryption_status', 'fs_event_push_enabled',
+      'fs_event_push_max_age', 'fs_event_push_debounce'
+    ]),
+    _OfficialSection('全文搜索', [
+      'fts_enabled', 'fts_meilisearch_host', 'fts_meilisearch_key',
+      'fts_meilisearch_index'
+    ]),
+  ],
+  '队列': [
+    _OfficialSection('任务队列', [
+      'queue_io_intense_worker_num', 'queue_io_intense_max_execution',
+      'queue_io_intense_backoff_factor', 'queue_io_intense_backoff_max_duration',
+      'queue_io_intense_max_retry', 'queue_io_intense_retry_delay',
+      'queue_media_meta_worker_num', 'queue_media_meta_max_execution',
+      'queue_media_meta_backoff_factor', 'queue_media_meta_backoff_max_duration',
+      'queue_media_meta_max_retry', 'queue_media_meta_retry_delay',
+      'queue_recycle_worker_num', 'queue_recycle_max_execution',
+      'queue_recycle_backoff_factor', 'queue_recycle_backoff_max_duration',
+      'queue_recycle_max_retry', 'queue_recycle_retry_delay',
+      'queue_thumb_worker_num', 'queue_thumb_max_execution',
+      'queue_thumb_backoff_factor', 'queue_thumb_backoff_max_duration',
+      'queue_thumb_max_retry', 'queue_thumb_retry_delay',
+      'queue_remote_download_worker_num', 'queue_remote_download_max_execution',
+      'queue_remote_download_backoff_factor',
+      'queue_remote_download_backoff_max_duration',
+      'queue_remote_download_max_retry', 'queue_remote_download_retry_delay'
+    ]),
+  ],
+  '事件': [],
+  '增值服务': [
+    _OfficialSection('积分与增值', ['payment']),
+    _OfficialSection('容量与用户组产品', [
+      'storage_products', 'group_sell_data'
+    ]),
+  ],
   '服务器': [
     _OfficialSection('服务器', [
       'temp_path', 'siteID', 'hash_id_salt',
@@ -1538,6 +1663,7 @@ final List<String> _settingGroups = [
   '用户会话',
   '验证码',
   '媒体处理',
+  '增值服务',
   '文件系统',
   '邮件',
   '队列',
@@ -1547,20 +1673,7 @@ final List<String> _settingGroups = [
 ];
 
 /// 官方 dashboard 语言包里的 tab 名。
-String _tabLabel(String group) {
-  switch (group) {
-    case '站点信息':
-      return '基本设置';
-    case '媒体处理':
-      return '媒体处理';
-    case '队列':
-      return '任务队列';
-    case '事件':
-      return '事件推送';
-    default:
-      return group;
-  }
-}
+String _tabLabel(String group) => group;
 
 class _SettingsView extends ConsumerStatefulWidget {
   const _SettingsView();
@@ -1597,6 +1710,13 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
 
   /// 与官方 SettingWrapper 一致：每个 tab 只读取本组 keys。
   Future<void> _load() async {
+    if (_group == '增值服务') {
+      setState(() {
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -1791,7 +1911,9 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
               switchInCurve: Curves.easeOutCubic,
               child: KeyedSubtree(
                 key: ValueKey('settings-$_group'),
-                child: _loading
+                child: _group == '增值服务'
+                    ? _buildVasView()
+                    : (_loading
                     ? _AdminPaper(
                         title: _tabLabel(_group),
                         child: _LoadingOrError(error: null, onRetry: _load),
@@ -1804,7 +1926,7 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
                               child: Center(child: Text(l10n.t('暂无数据'))),
                             ),
                           )
-                        : _buildSections()),
+                        : _buildSections())),
               ),
             ),
             const SizedBox(height: 80),
@@ -1865,6 +1987,43 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
                 ),
               ),
             ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 官方 VAS.tsx：增值服务为 Pro 分区，网页端也不通过
+  /// SettingsWrapper 读写设置键；这里按官方分区标题展示说明。
+  Widget _buildVasView() {
+    final l10n = AppLocalizations.of(context);
+    const sections = [
+      ('积分与增值', '积分价格、分享积分比例、封禁缓冲期与通知周期'),
+      ('支付设置', '货币、支付提供商配置'),
+      ('容量产品设置', '容量包、价格与标签'),
+      ('用户组产品设置', '用户组售卖与描述'),
+      ('邮件模板', '收据、激活、配额超限与重置密码模板'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (title, desc) in sections)
+          _AdminPaper(
+            title: '$title · Pro',
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(desc,
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            ),
+          ),
+        _AdminPaper(
+          title: l10n.t('提示'),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(l10n.t('增值服务需要 Pro 版本，网页端也仅展示分区结构'),
+                style: const TextStyle(fontSize: 12)),
           ),
         ),
       ],

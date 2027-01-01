@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,9 +11,11 @@ import '../core/theme/app_colors.dart';
 import '../providers/api_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
+import '../widgets/common/user_avatar.dart';
 import '../widgets/liquid_glass/liquid_glass.dart';
 import '../widgets/settings/segmented_slider.dart';
 import '../providers/storage_provider.dart';
+import '../core/theme/circle_reveal.dart';
 
 /// 个人设置：对齐官方 `Setting.tsx` 的三个 ResponsiveTabs
 /// （个人资料 / 偏好设置 / 安全），字段与分组顺序参照官方
@@ -36,6 +42,7 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
   final TextEditingController _newPwd = TextEditingController();
   final TextEditingController _twoFaCode = TextEditingController();
 
+  final GlobalKey _themeSliderKey = GlobalKey();
   late bool _retentionEnabled;
   late bool _viewSync;
   late bool _treeAutoExpand;
@@ -102,6 +109,52 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// 官方头像编辑菜单：上传图片 / 使用 Gravatar。
+  Future<void> _showAvatarMenu() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.upload_outlined),
+              title: const Text('上传图片', style: TextStyle(fontSize: 13)),
+              onTap: () => Navigator.of(sheet).pop('upload'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.fingerprint),
+              title: const Text('使用 Gravatar', style: TextStyle(fontSize: 13)),
+              onTap: () => Navigator.of(sheet).pop('gravatar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return;
+    try {
+      final api = ref.read(apiProvider);
+      if (choice == 'upload') {
+        final picked = await FilePicker.platform.pickFiles(type: FileType.image);
+        final path = picked?.files.single.path;
+        if (path == null) return;
+        final bytes = await File(path).readAsBytes();
+        final ext = path.split('.').last.toLowerCase();
+        final mime = ext == 'png'
+            ? 'image/png'
+            : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+        await api.uploadUserAvatar(
+            bytes: Uint8List.fromList(bytes), contentType: mime);
+      } else {
+        await api.uploadUserAvatar();
+      }
+      avatarRevision.value++;
+      _toast('头像已更新');
+    } catch (e) {
+      _toast('头像更新失败：$e');
+    }
   }
 
   Future<void> _patch(Map<String, dynamic> data, {String? ok}) async {
@@ -215,24 +268,27 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
       _SectionCard(title: '头像', children: [
         Row(
           children: [
-            CircleAvatar(
-              radius: 26,
-              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              child: Text(
-                (user?.nickname ?? '?').isEmpty ? '?' : user!.nickname[0],
-                style: const TextStyle(fontSize: 22),
-              ),
-            ),
+            UserAvatar(user: user, radius: 40),
             const SizedBox(width: 14),
             Expanded(
-              child: Text('当前头像：${user?.avatar ?? '默认头像'}',
-                  style: const TextStyle(fontSize: 12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(avatarStatusLabel(user?.avatar),
+                      style: const TextStyle(fontSize: 13)),
+                  const SizedBox(height: 4),
+                  const Text('点击「编辑」可上传图片或改用 Gravatar。',
+                      style: TextStyle(fontSize: 11, color: Colors.grey)),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _showAvatarMenu,
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('编辑', style: TextStyle(fontSize: 12)),
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        const Text('头像由服务端站点配置决定，可在此查看当前状态。',
-            style: TextStyle(fontSize: 11, color: Colors.grey)),
       ]),
       _SectionCard(title: '账号信息', children: [
         _Field(title: '电子邮箱', child: Text(user?.email ?? '-')),
@@ -332,14 +388,30 @@ class _UserSettingsPageState extends ConsumerState<UserSettingsPage> {
         ),
       ]),
       _SectionCard(title: '深色模式', children: [
-        SegmentedSlider(
-          labels: const ['跟随系统', '浅色', '深色'],
-          index: settings.themeMode == 'dark'
-              ? 2
-              : (settings.themeMode == 'light' ? 1 : 0),
-          onChanged: (i) => ref
-              .read(settingsProvider.notifier)
-              .setThemeMode(['system', 'light', 'dark'][i]),
+        KeyedSubtree(
+          key: _themeSliderKey,
+          child: SegmentedSlider(
+            labels: const ['跟随系统', '浅色', '深色'],
+            index: settings.themeMode == 'dark'
+                ? 2
+                : (settings.themeMode == 'light' ? 1 : 0),
+            onChanged: (i) {
+              final mode = ['system', 'light', 'dark'][i];
+              final box = _themeSliderKey.currentContext?.findRenderObject();
+              Offset origin = Offset.zero;
+              if (box is RenderBox && box.hasSize) {
+                // 以被点选那一格的中心为扩散圆心。
+                origin = box.localToGlobal(
+                    Offset(box.size.width * (i + 0.5) / 3, box.size.height / 2));
+              }
+              setThemeModeWithCircleReveal(
+                context: context,
+                ref: ref,
+                mode: mode,
+                origin: origin,
+              );
+            },
+          ),
         ),
       ]),
       _SectionCard(title: '主题色', children: [

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../models/admin.dart';
@@ -729,6 +731,39 @@ class CloudreveApi {
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
+  /// 读取用户头像字节（官方 GET /user/avatar/{id}）。
+  ///
+  /// 走同一个 Dio 实例：携带鉴权头、沿用站点的 TLS 策略，避免独立图片
+  /// 加载器在自签证书 / 代理站点下取不到头像。
+  Future<Uint8List?> getUserAvatarBytes(String id, {bool noCache = false}) async {
+    await _ensureFreshToken();
+    try {
+      final resp = await dio.get<List<int>>(
+        _url('user/avatar/${Uri.encodeComponent(id)}'),
+        queryParameters: noCache ? {'nocache': '1'} : null,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final data = resp.data;
+      if (data == null || data.isEmpty) return null;
+      return Uint8List.fromList(data);
+    } on DioException catch (e) {
+      _logError('user/avatar', e);
+      return null;
+    }
+  }
+
+  /// 上传 / 重置头像（官方 PUT /user/setting/avatar）。
+  /// 不传 bytes 表示切换为 Gravatar 头像（官方 sendUploadAvatar() 的行为）。
+  Future<void> uploadUserAvatar({Uint8List? bytes, String? contentType}) async {
+    await _ensureFreshToken();
+    final resp = await dio.put<dynamic>(
+      _url('user/setting/avatar'),
+      data: bytes,
+      options: Options(contentType: contentType),
+    );
+    _unwrap(resp);
+  }
+
   /// 更新用户设置（官方 PATCH /user/setting，只提交改动字段）。
   Future<void> patchUserSettings(Map<String, dynamic> settings) async {
     await _patch('user/setting', data: settings);
@@ -995,6 +1030,11 @@ class CloudreveApi {
   /// 保存参数设置（PATCH admin/settings）。
   Future<void> setAdminSettings(Map<String, String> settings) async {
     await _patch('admin/settings', data: {'settings': settings});
+  }
+
+  /// 校准用户存储空间（官方 POST /admin/user/{id}/calibrate）。
+  Future<void> adminCalibrateUserStorage(String id) async {
+    await _post('admin/user/$id/calibrate');
   }
 
   /// 通知 Cloudreve OneDrive 文件已完成上传。
