@@ -14,6 +14,7 @@ enum AddMenuAction {
   createFile,
   createMarkdown,
   createText,
+  workflowTasks,
 }
 
 /// 「+」号弹出的新建/上传菜单（纯组件：只通过 [onAction] 传出所选动作）。
@@ -44,6 +45,11 @@ class AddMenuPopup extends StatelessWidget {
                 icon: Icons.cloud_download_outlined,
                 label: tr('新建离线下载'),
                 onTap: () => onAction(AddMenuAction.offlineDownload)),
+            Divider(height: 1, color: context.appColors.border),
+            PopupItem(
+                icon: Icons.list_alt_outlined,
+                label: tr('离线下载任务'),
+                onTap: () => onAction(AddMenuAction.workflowTasks)),
           ],
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../../models/file_item.dart';
 import '../network/cloudreve_api.dart';
 import '../i18n/app_localizations.dart';
+import '../storage/media_cache.dart';
 
 /// 一次图片下载：对外暴露进度与结果，可被多个页面共享。
 class ImageTask {
@@ -87,7 +88,7 @@ class ImageLoader {
     _tasks[key] = task;
     // 预取等场景没人接收错误，挂一个空处理器避免冒泡到 zone。
     task.value.then((_) {}, onError: (Object _) {});
-    _queue.add(_ImageJob(task, fetch));
+    _queue.add(_ImageJob(task, _withDiskCache(key, fetch)));
     _pump();
     return task;
   }
@@ -100,6 +101,21 @@ class ImageLoader {
     _cache.clear();
     _cacheBytes = 0;
     _generation++;
+    unawaited(MediaCache.clear(imageCacheFolder));
+  }
+
+  /// 网络抓取外包一层磁盘缓存：命中磁盘直接完成，下载完成后落盘。
+  static ImageFetch _withDiskCache(String key, ImageFetch fetch) {
+    return (onProgress) async {
+      final cached = await MediaCache.read(imageCacheFolder, key);
+      if (cached != null && cached.isNotEmpty) {
+        onProgress(cached.length, cached.length);
+        return cached;
+      }
+      final bytes = await fetch(onProgress);
+      unawaited(MediaCache.write(imageCacheFolder, key, bytes));
+      return bytes;
+    };
   }
 
   void _pump() {

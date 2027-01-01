@@ -22,6 +22,7 @@ class AppStorage {
   static const _kShareHistory = 'share_history';
   static const _kUpdateCheckInterval = 'update_check_interval';
   static const _kSiteSource = 'site_source';
+  static const _kUiStyle = 'ui_style';
   static const _kUpdateLastCheckAt = 'update_last_check_at';
 
   AppStorage(this._prefs, this._secure);
@@ -58,6 +59,10 @@ class AppStorage {
 
   // ---------- 检查更新 ----------
   /// 自动检查频率：launch / daily / weekly / monthly，默认每次启动。
+  String getUiStyle() => _prefs.getString(_kUiStyle) ?? 'classic';
+
+  Future<void> setUiStyle(String value) => _prefs.setString(_kUiStyle, value);
+
   String getSiteSource() => _prefs.getString(_kSiteSource) ?? 'origin';
 
   Future<void> setSiteSource(String value) =>

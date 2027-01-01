@@ -47,6 +47,7 @@ import '../providers/music_provider.dart';
 import '../providers/explorer_config_provider.dart';
 import '../widgets/popup/file_context_menu.dart';
 import '../widgets/popup/remote_download_dialog.dart';
+import 'workflow_tasks_page.dart';
 import '../widgets/sheet/file_properties_sheet.dart';
 import 'admin_page.dart';
 import 'downloads_page.dart';
@@ -393,6 +394,59 @@ class _HomePageState extends ConsumerState<HomePage> {
     await launchViewer(context, viewer: viewer, file: file);
   }
 
+  /// 「获取源链接」：按官方 DirectLinks 对话框展示永久直链，可复制、可强制下载。
+  Future<void> _showSourceLinks(FileItem file) async {
+    try {
+      final links = await ref
+          .read(apiProvider)
+          .getPermanentDirectLinks([file.path]);
+      if (!mounted) return;
+      final urls = links
+          .map(CloudreveApi.permanentLink)
+          .whereType<String>()
+          .where((u) => u.isNotEmpty)
+          .toList();
+      if (urls.isEmpty) {
+        _toast(tr('获取下载链接失败'));
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(tr('获取源链接')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final url in urls)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: SelectableText(url, style: const TextStyle(fontSize: 12)),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(),
+              child: Text(tr('关闭')),
+            ),
+            FilledButton.icon(
+              icon: const Icon(Icons.copy_outlined, size: 16),
+              label: Text(tr('复制')),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: urls.join('\n')));
+                if (dialog.mounted) Navigator.of(dialog).pop();
+                _toast(tr('已复制永久直链'));
+              },
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      _toast(tr('获取源链接失败：{error}', args: {'error': '$e'}));
+    }
+  }
+
   /// 复制永久直链：官方 PUT /file/source 返回 `/f/{id}/{name}`，
   /// 而 POST /file/url 给的是带 sign 的临时签名链接。
   Future<void> _copySourceLink(FileItem file) async {
@@ -400,8 +454,10 @@ class _HomePageState extends ConsumerState<HomePage> {
       final links = await ref
           .read(apiProvider)
           .getPermanentDirectLinks([file.path]);
-      final url = links.isNotEmpty ? '${links.first['url'] ?? ''}' : '';
-      if (url.isEmpty) {
+      final url = links.isEmpty
+          ? null
+          : CloudreveApi.permanentLink(links.first);
+      if (url == null || url.isEmpty) {
         _toast(tr('获取下载链接失败'));
         return;
       }
@@ -444,6 +500,8 @@ class _HomePageState extends ConsumerState<HomePage> {
             onSelect: () => _toggleSelect(file));
         break;
       case FileContextAction.getSourceLink:
+        _showSourceLinks(file);
+        break;
       case FileContextAction.copyDirectLink:
         _copySourceLink(file);
         break;
@@ -641,6 +699,10 @@ class _HomePageState extends ConsumerState<HomePage> {
           _createFolder();
         } else if (action == AddMenuAction.offlineDownload) {
           _createRemoteDownload();
+        } else if (action == AddMenuAction.workflowTasks) {
+          Navigator.of(context).push(
+            appPageRoute(builder: (_) => const WorkflowTasksPage()),
+          );
         } else {
           _toast(tr('功能暂未实现'));
         }
@@ -704,6 +766,11 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (!mounted) return;
       _toast(tr('离线下载任务已创建'));
       _refresh();
+      if (mounted) {
+        Navigator.of(context).push(
+          appPageRoute(builder: (_) => const WorkflowTasksPage()),
+        );
+      }
     } catch (e) {
       if (mounted) {
         _toast(tr('创建离线下载失败：{error}', args: {'error': '$e'}));
@@ -1080,9 +1147,11 @@ class _HomePageState extends ConsumerState<HomePage> {
               icon: Icon(Icons.menu, color: context.appColors.textPrimary),
               onPressed: _openSidebar,
             ),
-            actions: browse.selectedPaths.isEmpty
-                ? [
-                    ListenableBuilder(
+            actions: [
+              _MorphActions(
+                selecting: browse.selectedPaths.isNotEmpty,
+                normal: [
+            ListenableBuilder(
                       listenable: uploadManager,
                       builder: (context, _) => AppBarIconButton(
                         icon: Icons.upload_outlined,
@@ -1129,15 +1198,17 @@ class _HomePageState extends ConsumerState<HomePage> {
                           child: UserAvatar(user: user, onTap: _openUserMenu)),
                     ),
                     const SizedBox(width: 8),
-                  ]
-                : [
-                    SelectionActions(
-                      count: browse.selectedPaths.length,
-                      onClear: _clearSelection,
-                      onMore: _openSelectionMenu,
-                      moreButtonKey: _selectionMoreKey,
-                    ),
-                  ],
+                ],
+                selection: [
+                  SelectionActions(
+                    count: browse.selectedPaths.length,
+                    onClear: _clearSelection,
+                    onMore: _openSelectionMenu,
+                    moreButtonKey: _selectionMoreKey,
+                  ),
+                ],
+              ),
+            ],
             bottom: HomeToolbar(
               segments: _sharedWithMe ? const [] : browse.pathSegments,
               category: _sharedWithMe ? null : _category,
@@ -1346,6 +1417,84 @@ class _HomePageState extends ConsumerState<HomePage> {
       onOpenWithRect: (file, rect) => _open(file, cardRect: rect),
       heroScope: _bodyTransitionKey,
       onSelect: _toggleSelect,
+    );
+  }
+}
+
+
+/// 顶部菜单栏的「自然交融形变 / 合成」过渡。
+///
+/// 普通工具组与多选操作组在切换时：旧组缩放淡出、新组缩放淡入，
+/// 共享的胶囊底板用 AnimatedContainer 平滑改变圆角、颜色与高度，
+/// 两层在 Stack 中重叠交融，形成菜单整体形变合成的效果。
+class _MorphActions extends StatelessWidget {
+  final bool selecting;
+  final List<Widget> normal;
+  final List<Widget> selection;
+
+  const _MorphActions({
+    required this.selecting,
+    required this.normal,
+    required this.selection,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: selecting
+            ? scheme.primaryContainer.withAlpha(110)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(selecting ? 26 : 12),
+      ),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 420),
+        reverseDuration: const Duration(milliseconds: 320),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.centerRight,
+          children: [
+            ...previousChildren,
+            if (currentChild != null) currentChild,
+          ],
+        ),
+        transitionBuilder: (child, animation) {
+          final curved = CurvedAnimation(
+              parent: animation, curve: Curves.easeOutCubic);
+          return AnimatedBuilder(
+            animation: curved,
+            builder: (context, _) {
+              final t = curved.value;
+              // 形变：圆角从胶囊收敛到工具条，缩放与轻微位移同步融合。
+              final radius = 26.0 - 14.0 * t;
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(radius),
+                child: FadeTransition(
+                  opacity: curved,
+                  child: Transform(
+                    transform: Matrix4.identity()
+                      ..scale(0.86 + 0.14 * t, 0.86 + 0.14 * t)
+                      ..translate((1 - t) * 18.0, 0.0),
+                    alignment: Alignment.centerRight,
+                    child: child,
+                  ),
+                ),
+              );
+            },
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey('actions-$selecting'),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: selecting ? selection : normal,
+          ),
+        ),
+      ),
     );
   }
 }

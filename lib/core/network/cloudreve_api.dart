@@ -852,21 +852,66 @@ class CloudreveApi {
 
   /// 创建永久源链接（官方 PUT /file/source），返回 DirectLink 列表。
   ///
-  /// 与 `POST /file/url` 的临时签名直链不同，这里的 url 是 `/f/{id}/{name}`
-  /// 形式的永久直链，可在网页端「获取源链接」里看到。
+  /// 官方返回项是 `{file_url, link}`：`file_url` 仍是带 sign 的临时内容地址，
+  /// `link` 才是 `/f/{id}/{name}` 形式的永久直链。之前读 `url` 导致「获取直链失败」。
   Future<List<Map<String, dynamic>>> getPermanentDirectLinks(
       List<String> uris) async {
     final data = await _put('file/source', data: {'uris': uris});
+    List<dynamic>? list;
     if (data is List) {
-      return data.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      list = data;
+    } else if (data is Map) {
+      final v = data['direct_links'] ?? data['links'] ?? data['urls'];
+      if (v is List) list = v;
     }
-    if (data is Map && data['direct_links'] is List) {
-      return (data['direct_links'] as List)
-          .whereType<Map>()
-          .map((e) => e.cast<String, dynamic>())
-          .toList();
+    return (list ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  /// 永久直链地址（兼容不同后端返回字段名）。
+  static String? permanentLink(Map<String, dynamic> item) {
+    for (final key in const ['link', 'url', 'direct_link']) {
+      final v = item[key];
+      if (v is String && v.isNotEmpty) return v;
     }
-    return const [];
+    return null;
+  }
+
+  // ---------- 工作流任务（离线下载进度） ----------
+
+  /// 列出任务（官方 GET /workflow）。
+  /// [category] 为 general / downloading / downloaded。
+  Future<Map<String, dynamic>> listTasks({
+    String category = 'downloading',
+    int pageSize = 50,
+    String? nextPageToken,
+  }) async {
+    final data = await _get('workflow', queryParameters: {
+      'category': category,
+      'page_size': pageSize,
+      if (nextPageToken != null && nextPageToken.isNotEmpty)
+        'next_page_token': nextPageToken,
+    });
+    return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+  }
+
+  /// 任务阶段进度（官方 GET /workflow/progress/{id}）。
+  Future<Map<String, dynamic>> getTaskProgress(String id) async {
+    final data = await _get('workflow/progress/$id');
+    return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+  }
+
+  /// 取消离线下载任务（官方 DELETE /workflow/download/{id}）。
+  Future<void> cancelDownloadTask(String id) async {
+    await _delete('workflow/download/$id');
+  }
+
+  /// 设置种子任务里要下载的文件（官方 PATCH /workflow/download/{id}）。
+  Future<void> setDownloadFiles(
+      String id, List<Map<String, dynamic>> files) async {
+    await _patch('workflow/download/$id', data: {'files': files});
   }
 
   /// 同步文件管理器视图设置到服务端（官方 PATCH /file/view）。

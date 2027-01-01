@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
 import 'package:just_audio/just_audio.dart';
 
+import 'dart:io';
+
 import '../core/network/cloudreve_api.dart';
+import '../core/storage/media_cache.dart';
 import '../models/file_item.dart';
 import 'api_provider.dart';
 
@@ -165,9 +169,19 @@ class MusicController extends Notifier<MusicState> {
       clearError: attempt == 0,
     );
     try {
-      final url = await _api.getFileEntityUrl(files[index].path);
-      if (generation != _generation) return;
-      await _player.setUrl(url);
+      final path = files[index].path;
+      final cacheKey = path;
+      final cached = await MediaCache.file(musicCacheFolder, cacheKey);
+      if (await cached.exists() && await cached.length() > 0) {
+        if (generation != _generation) return;
+        await _player.setFilePath(cached.path);
+      } else {
+        final url = await _api.getFileEntityUrl(path);
+        if (generation != _generation) return;
+        await _player.setUrl(url);
+        // 后台把整首歌缓存下来，下次打开直接走本地文件。
+        unawaited(_cacheSong(url, cacheKey));
+      }
       await _player.setVolume(state.volume);
       await _player.setSpeed(state.speed);
       await _player.seek(Duration.zero);
@@ -195,6 +209,20 @@ class MusicController extends Notifier<MusicState> {
         );
       }
     }
+  }
+
+  /// 后台缓存整曲（不阻塞当前播放，失败静默）。
+  Future<void> _cacheSong(String url, String key) async {
+    try {
+      final response = await _api.dio.get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final data = response.data;
+      if (data != null && data.isNotEmpty) {
+        await MediaCache.write(musicCacheFolder, key, data);
+      }
+    } catch (_) {}
   }
 
   /// 控制台上的手动重试。

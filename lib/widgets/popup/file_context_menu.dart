@@ -185,6 +185,29 @@ const Map<FileContextAction, String> _actionLabels = {
 String fileContextActionLabel(FileContextAction action) =>
     _actionLabels[action] ?? '';
 
+/// 已在原生端接通的动作；其余项在菜单里明确标注「未实现」。
+const Set<FileContextAction> _implementedActions = {
+  FileContextAction.enter,
+  FileContextAction.open,
+  FileContextAction.openWith,
+  FileContextAction.download,
+  FileContextAction.uploadFiles,
+  FileContextAction.newRemoteDownload,
+  FileContextAction.newFolder,
+  FileContextAction.share,
+  FileContextAction.rename,
+  FileContextAction.getSourceLink,
+  FileContextAction.copyDirectLink,
+  FileContextAction.openParentFolder,
+  FileContextAction.goToSharedLink,
+  FileContextAction.viewDetails,
+  FileContextAction.refresh,
+  FileContextAction.delete,
+};
+
+bool isContextActionImplemented(FileContextAction action) =>
+    _implementedActions.contains(action);
+
 /// 长按文件/文件夹弹出的选项菜单（对齐官方右键菜单）。
 Future<void> showFileContextMenu(
   BuildContext context, {
@@ -300,7 +323,9 @@ class _FileContextSheetState extends State<_FileContextSheet> {
                         ),
                         trailing: _submenus.containsKey(e.action)
                             ? const Icon(Icons.chevron_right, size: 18)
-                            : null,
+                            : (isContextActionImplemented(e.action)
+                                ? null
+                                : _UnimplementedBadge(label: l10n.t('未实现'))),
                         onTap: () => _pick(e.action),
                       ),
                   ],
@@ -310,6 +335,27 @@ class _FileContextSheetState extends State<_FileContextSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+/// 官方右键菜单里尚未接通的功能标识。
+class _UnimplementedBadge extends StatelessWidget {
+  final String label;
+  const _UnimplementedBadge({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.onSurfaceVariant.withAlpha(24),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(label,
+          style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
     );
   }
 }

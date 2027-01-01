@@ -1428,14 +1428,30 @@ final List<String> _settingGroups = [
   '站点信息',
   '用户会话',
   '验证码',
-  '文件系统',
   '媒体处理',
+  '文件系统',
   '邮件',
+  '队列',
   '外观',
   '事件',
   '服务器',
-  '队列',
 ];
+
+/// 官方 dashboard 语言包里的 tab 名。
+String _tabLabel(String group) {
+  switch (group) {
+    case '站点信息':
+      return '基本设置';
+    case '媒体处理':
+      return '媒体处理';
+    case '队列':
+      return '任务队列';
+    case '事件':
+      return '事件推送';
+    default:
+      return group;
+  }
+}
 
 class _SettingsView extends ConsumerStatefulWidget {
   const _SettingsView();
@@ -1516,6 +1532,14 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
 
   void _set(String key, String value) {
     setState(() => _dirty[key] = value);
+  }
+
+  /// 官方 SavingFloat 的「还原」：丢弃未保存改动，恢复输入框文本。
+  void _revert() {
+    setState(() => _dirty.clear());
+    for (final e in _controllers.entries) {
+      e.value.text = _values[e.key] ?? '';
+    }
   }
 
   void _toast(String message) {
@@ -1626,64 +1650,194 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Stack(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 官方 ResponsiveTabs：横向滚动的下划线标签栏 + 淡入切换。
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  for (final group in _settingGroups)
+                    _SettingsTab(
+                      label: _tabLabel(group),
+                      selected: group == _group,
+                      onTap: () => _switchGroup(group),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_error != null)
+              _AdminPaper(
+                title: l10n.t('提示'),
+                child: _LoadingOrError(error: _error, onRetry: _load),
+              ),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              switchInCurve: Curves.easeOutCubic,
+              child: KeyedSubtree(
+                key: ValueKey('settings-$_group'),
+                child: _loading
+                    ? _AdminPaper(
+                        title: _tabLabel(_group),
+                        child: _LoadingOrError(error: null, onRetry: _load),
+                      )
+                    : (_fields.isEmpty
+                        ? _AdminPaper(
+                            title: _tabLabel(_group),
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Center(child: Text(l10n.t('暂无数据'))),
+                            ),
+                          )
+                        : _buildSections()),
+              ),
+            ),
+            const SizedBox(height: 80),
+          ],
+        ),
+        // 官方 SavingFloat：仅在有改动时从底部浮出（保存 / 还原）。
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: AnimatedSlide(
+            offset: _dirty.isEmpty ? const Offset(0, 1.4) : Offset.zero,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity: _dirty.isEmpty ? 0 : 1,
+              duration: const Duration(milliseconds: 220),
+              child: IgnorePointer(
+                ignoring: _dirty.isEmpty,
+                child: Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: scheme.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: scheme.outlineVariant),
+                      boxShadow: const [
+                        BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 16,
+                            offset: Offset(0, 5))
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _saving ? null : _save,
+                          icon: _saving
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2))
+                              : const Icon(Icons.save_outlined, size: 18),
+                          label: Text(l10n.t('保存')),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: _saving ? null : _revert,
+                          child: Text(l10n.t('还原')),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 官方 SettingSection：把该 tab 的字段按类型切成多张 BorderedCard。
+  Widget _buildSections() {
+    final l10n = AppLocalizations.of(context);
+    final fields = _fields;
+    final groups = <String, List<AdminSettingField>>{};
+    for (final f in fields) {
+      final key = f.kind == AdminSettingKind.boolean
+          ? l10n.t('开关选项')
+          : (f.kind == AdminSettingKind.number
+              ? l10n.t('数值参数')
+              : (f.kind == AdminSettingKind.select
+                  ? l10n.t('枚举选项')
+                  : l10n.t('文本与路径')));
+      groups.putIfAbsent(key, () => []).add(f);
+    }
+    const order = ['开关选项', '枚举选项', '数值参数', '文本与路径'];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 官方 ResponsiveTabs：可横向滚动的分组标签。
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final group in _settingGroups) ...[
-                ChoiceChip(
-                  label: Text(group, style: const TextStyle(fontSize: 12)),
-                  selected: group == _group,
-                  onSelected: (_) => _switchGroup(group),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ),
+        for (final name in order)
+          if (groups[l10n.t(name)]?.isNotEmpty ?? false)
+            _AdminPaper(
+              title: '${_tabLabel(_group)} · ${l10n.t(name)}',
+              trailing: IconButton(
+                tooltip: l10n.t('刷新'),
+                icon: const Icon(Icons.refresh, size: 18),
+                onPressed: _loading ? null : _load,
+              ),
+              child: Column(
+                children: [
+                  for (final f in groups[l10n.t(name)]!) _field(f),
+                ],
+              ),
+            ),
         const SizedBox(height: 8),
-        if (_error != null)
-          _AdminPaper(
-            title: l10n.t('提示'),
-            child: _LoadingOrError(error: _error, onRetry: _load),
-          ),
-        _AdminPaper(
-          title: _group,
-          trailing: IconButton(
-            tooltip: l10n.t('刷新'),
-            icon: const Icon(Icons.refresh, size: 18),
-            onPressed: _loading ? null : _load,
-          ),
-          child: _loading
-              ? _LoadingOrError(error: null, onRetry: _load)
-              : (_fields.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Center(child: Text(l10n.t('暂无数据'))),
-                    )
-                  : Column(
-                      children: [for (final f in _fields) _field(f)],
-                    )),
-        ),
-        if (_dirty.isNotEmpty)
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.save_outlined, size: 18),
-              label: Text(l10n.t('保存')),
+      ],
+    );
+  }
+}
+
+/// 官方 ResponsiveTabs 的下划线标签。
+class _SettingsTab extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _SettingsTab(
+      {required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? scheme.primary : Colors.transparent,
+              width: 2,
             ),
           ),
-      ],
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }

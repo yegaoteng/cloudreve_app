@@ -25,6 +25,9 @@ class AppSettings {
   /// 连接源：origin（原版源）/ tencent（腾讯 CDN 源）。
   final String siteSource;
 
+  /// 界面风格：classic（原版）/ liquid（液态玻璃）。
+  final String uiStyle;
+
   const AppSettings({
     this.themeMode = 'system',
     this.language = AppLanguage.system,
@@ -32,6 +35,7 @@ class AppSettings {
     this.downloadThreadCount = 4,
     this.updateCheckInterval = UpdateCheckInterval.launch,
     this.siteSource = 'origin',
+    this.uiStyle = 'classic',
   });
 
   AppSettings copyWith({
@@ -41,6 +45,7 @@ class AppSettings {
     int? downloadThreadCount,
     UpdateCheckInterval? updateCheckInterval,
     String? siteSource,
+    String? uiStyle,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -49,6 +54,7 @@ class AppSettings {
         downloadThreadCount: downloadThreadCount ?? this.downloadThreadCount,
         updateCheckInterval: updateCheckInterval ?? this.updateCheckInterval,
         siteSource: siteSource ?? this.siteSource,
+        uiStyle: uiStyle ?? this.uiStyle,
       );
 }
 
@@ -67,6 +73,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       updateCheckInterval:
           UpdateCheckInterval.fromValue(storage.getUpdateCheckInterval()),
       siteSource: storage.getSiteSource(),
+      uiStyle: storage.getUiStyle(),
     );
   }
 
@@ -89,6 +96,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final clamped = count.clamp(2, 16).toInt();
     state = state.copyWith(downloadThreadCount: clamped);
     await ref.read(storageProvider).setDownloadThreadCount(clamped);
+  }
+
+  Future<void> setUiStyle(String style) async {
+    state = state.copyWith(uiStyle: style);
+    await ref.read(storageProvider).setUiStyle(style);
   }
 
   Future<void> setSiteSource(String source) async {

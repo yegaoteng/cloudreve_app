@@ -70,6 +70,36 @@ class SettingsHubPage extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 20),
+          SectionTitle.settings(l10n.t('个性化')),
+          SettingsCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(l10n.t('界面风格'),
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(l10n.t('可随时切换原版与液态玻璃 UI，滑块和按钮样式同步变化'),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: context.appColors.textMuted)),
+                    const SizedBox(height: 14),
+                    SegmentedSlider(
+                      labels: [l10n.t('原版'), l10n.t('液态玻璃')],
+                      index: settings.uiStyle == 'liquid' ? 1 : 0,
+                      onChanged: (i) => ref
+                          .read(settingsProvider.notifier)
+                          .setUiStyle(i == 1 ? 'liquid' : 'classic'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
           SectionTitle.settings(l10n.t('连接源')),
           SettingsCard(
             children: [
