@@ -119,3 +119,8 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 - 设置中心移除「关于」分区。
 - 图片预览单击进入沉浸式全屏（隐藏状态栏与控件，再点退出），双指缩放沿用 InteractiveViewer。
 - 应用与启动图标更换为圆形浅色云盘图标（官方 Cloudreve logo 加浅色圆底）。注：用户指定的 1yunpan 图标地址在构建环境不可下载，故以同风格官方 logo 合成；把 PNG 放进 `assets/icon/cloudreve_1024.png` 即可替换。
+
+## beta.13 图标
+
+- 应用图标与全套 Android 启动图标替换为用户提供的「云盘logo_圆形_浅色.png」（1800×1800 原图缩放），圆形分区底、深蓝云链图案与「yun」字样完整保留。
+- 自适应图标前景按安全区缩至 64%，背景调整为协调的近白浅色 `#F2F6FB`。
