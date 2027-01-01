@@ -1722,43 +1722,41 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    return Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 官方 ResponsiveTabs：横向滚动的下划线标签栏 + 淡入切换。
-            // 文件系统是官方独立路由 /admin/filesystem，不显示标签栏。
-            if (widget.lockedGroup == null) ...[
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    for (final group in _settingGroups)
-                      _SettingsTab(
-                        label: _tabLabel(group),
-                        selected: group == _group,
-                        onTap: () => _switchGroup(group),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (_error != null)
-              _AdminPaper(
-                title: l10n.t('提示'),
-                child: _LoadingOrError(error: _error, onRetry: _load),
-              ),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 260),
-              switchInCurve: Curves.easeOutCubic,
-              child: KeyedSubtree(
-                key: ValueKey('settings-$_group'),
-                child: _group == '增值服务'
-                    ? _buildVasView()
-                    : (_loading
+        // 官方 ResponsiveTabs：横向滚动的下划线标签栏 + 淡入切换。
+        // 文件系统是官方独立路由 /admin/filesystem，不显示标签栏。
+        if (widget.lockedGroup == null) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                for (final group in _settingGroups)
+                  _SettingsTab(
+                    label: _tabLabel(group),
+                    selected: group == _group,
+                    onTap: () => _switchGroup(group),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_error != null)
+          _AdminPaper(
+            title: l10n.t('提示'),
+            child: _LoadingOrError(error: _error, onRetry: _load),
+          ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          switchInCurve: Curves.easeOutCubic,
+          child: KeyedSubtree(
+            key: ValueKey('settings-$_group'),
+            child: _group == '增值服务'
+                ? _buildVasView()
+                : (_loading
                     ? _AdminPaper(
                         title: _tabLabel(_group),
                         child: _LoadingOrError(error: null, onRetry: _load),
@@ -1772,68 +1770,63 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
                             ),
                           )
                         : _buildSections())),
-              ),
-            ),
-            const SizedBox(height: 80),
-          ],
+          ),
         ),
-        // 官方 SavingFloat：仅在有改动时从底部浮出（保存 / 还原）。
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: AnimatedSlide(
-            offset: _dirty.isEmpty ? const Offset(0, 1.4) : Offset.zero,
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-            child: AnimatedOpacity(
-              opacity: _dirty.isEmpty ? 0 : 1,
-              duration: const Duration(milliseconds: 220),
-              child: IgnorePointer(
-                ignoring: _dirty.isEmpty,
-                child: Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: scheme.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: scheme.outlineVariant),
-                      boxShadow: const [
-                        BoxShadow(
-                            color: Colors.black26,
-                            blurRadius: 16,
-                            offset: Offset(0, 5))
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: _saving ? null : _save,
-                          icon: _saving
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2))
-                              : const Icon(Icons.save_outlined, size: 18),
-                          label: Text(l10n.t('保存')),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: _saving ? null : _revert,
-                          child: Text(l10n.t('还原')),
-                        ),
-                      ],
-                    ),
+        // 官方 SavingFloat：仅在有改动时浮出（保存 / 还原）。
+        // 不用 Positioned + 无限高度的 Stack，避免在 SingleChildScrollView
+        // 里拿到无穷高度导致整页白屏。
+        AnimatedSlide(
+          offset: _dirty.isEmpty ? const Offset(0, 0.35) : Offset.zero,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          child: AnimatedOpacity(
+            opacity: _dirty.isEmpty ? 0 : 1,
+            duration: const Duration(milliseconds: 220),
+            child: IgnorePointer(
+              ignoring: _dirty.isEmpty,
+              child: Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 12, bottom: 16),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: scheme.outlineVariant),
+                    boxShadow: const [
+                      BoxShadow(
+                          color: Colors.black26,
+                          blurRadius: 16,
+                          offset: Offset(0, 5))
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: _saving ? null : _save,
+                        icon: _saving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2))
+                            : const Icon(Icons.save_outlined, size: 18),
+                        label: Text(l10n.t('保存')),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _saving ? null : _revert,
+                        child: Text(l10n.t('还原')),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
         ),
+        const SizedBox(height: 8),
       ],
     );
   }

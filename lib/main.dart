@@ -88,7 +88,7 @@ class CloudreveApp extends ConsumerWidget {
       // 系统语言不是中文时统一回退英文。
       localeResolutionCallback: (locale, supported) =>
           AppLocalizations.resolveLocale(locale),
-      // 圆形扩散换肤只作用于这块内容区域，弹窗与提示条不受影响。
+      // 圆形扩散换肤的作用域；实际扩散层由全局 Overlay 绘制。
       home: CircleRevealScope(
         controller: ref.watch(circleRevealControllerProvider),
         child: const AppBackground(

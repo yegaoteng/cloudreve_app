@@ -93,8 +93,9 @@ class FileBrowserView extends StatelessWidget {
         key: const ValueKey('browse-list'),
         child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         itemCount: files.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
+        separatorBuilder: (_, __) => const SizedBox(height: 6),
         itemBuilder: (context, i) {
           final file = files[i];
           return _StaggeredItem(

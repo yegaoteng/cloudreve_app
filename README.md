@@ -190,3 +190,20 @@ https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 - **后台编辑页完全重写**：用户组表单 1:1 复刻官方 `GroupForm.tsx` 的 5 个分区（基本信息 / 分享 / 默认固定分享 / 文件管理 / 上传和下载），字段顺序、中文标题、每项说明文字、Pro 标记、折叠依赖（WebDAV 代理、压缩大小、离线下载参数、直链子项）全部对齐；权限开关落在官方 `GroupPermission` 的 base64 Boolset 位上（含「重用已有直链」取反语义），保存按官方 `GroupSettingWrapper` 提交完整实体。
 - **其它实体表单重写**：用户 / 存储策略 / 节点 / OAuth 应用 / 文件按官方 `UserForm`、`EditStoragePolicy`、`EditNode`、`EditOAuthClient` 的可编辑项与只读项重建，中文标签取自官方语言包。
 - **全部设置项重写**：新增由官方 `Settings.tsx` 的 SettingsWrapper keys、`settings_sections/*` 组件与 `zh-CN/dashboard.json` 生成的 175 项配置表；每项显示官方中文标题 + 官方说明文字，控件类型（开关 / 下拉 / 数字 / 长文本）与官方一致，下拉候选值用官方文案，分区标题改为官方叫法（图标 / 注册与登录 / 验证码的形式 / 缩略图 / 媒体信息提取 / 发信 / 服务器设置 等）。
+
+## beta.23 紧凑列表、白屏修复与 iOS 安装
+
+- **我的文件列表缩小**：列表行改为 dense 紧凑布局，去掉 `IconButton` 默认 48px 触控区（缩略图 26px、选择圈 18px），标题 12px / 副标题 10px，上下留白与行间距收紧，圆角 8px；网格视图不变。
+- **切换深/浅色白屏修复**：圆形扩散换肤不再用 `RepaintBoundary.toImage()` 截图，也不把真实页面子树同时挂进 Stack 的两个分支（会重复挂载 Navigator / GlobalKey 或留下纯白截图层）。改为一层轻量 Overlay 做不透明亮/暗底色的圆形扩散与收回，主题在遮罩盖住后立即切换，动画结束或异常时必定移除遮罩，保留 600ms / cubic-bezier(0.4,0,0.2,1) 与按钮圆心。
+- **参数设置白屏修复**：参数设置页原先在 `SingleChildScrollView`（无限高度）里用 `Stack + Positioned(bottom:0)` 放保存浮条，定位子项会拿到无穷高度导致整页布局失败；改为普通 Column 内的内联保存条，保留浮出/淡入动画。
+- **iOS 版自动发版**：Android 工作流用 `GITHUB_TOKEN` 创建 Release 不会触发 `release` 事件，iOS 工作流增加 `workflow_run`（Android 构建成功后）自动构建并附加未签名 IPA；也支持手动 `workflow_dispatch` 指定 `release_tag`。
+
+### iOS 怎么装
+
+Release 里的 `cloudreve-<版本>-unsigned.ipa` 是**未签名**包，不能像 App Store 那样直接点 Safari 安装，也不能用企业签描述文件。按设备情况选一种：
+
+1. **TrollStore（推荐，免签、不掉签）**：设备系统版本在 TrollStore 支持范围内 → 先装 TrollStore → 把 IPA 存到 iPhone「文件」→ 用 TrollStore 打开 IPA → Install → 完成。之后可在 TrollStore 里长按更新/卸载。
+2. **AltStore / SideStore**：电脑装 AltServer（或与 SideStore 配对），用 Apple ID 做个人签名后把 IPA 侧载到手机；免费 Apple ID 每 7 天需连一次电脑/本地服务刷新签名，付费开发者账号可签 1 年。
+3. **Sideloadly / Xcode 手动签**：iPhone 连电脑，Sideloadly 选 IPA + Apple ID 签名安装；或把 `Runner.app` 用 Xcode 选个人 Team 签名后 Run 到设备。同样受 7 天/1 年签名周期限制。
+
+未签名 IPA 面向越狱 / TrollStore / 自签侧载场景，没有 App Store 上架包；安装前请确认系统版本与签名工具支持范围。
