@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/settings_provider.dart';
@@ -48,7 +49,8 @@ class CircleRevealController {
       if (render is! RenderBox || !render.hasSize) return false;
       final pixelRatio = MediaQuery.devicePixelRatioOf(ctx);
       final boundary = render as RenderRepaintBoundary;
-      image = await boundary.toImage(pixelRatio: pixelRatio);
+      final ui.Image captured = await boundary.toImage(pixelRatio: pixelRatio);
+      image = captured;
       final origin = render.globalToLocal(globalOrigin);
       final size = render.size;
       final corners = <Offset>[
@@ -66,7 +68,7 @@ class CircleRevealController {
       // 先把旧主题截图铺好（等效 ::view-transition-old(root)），
       // 再换主题，最后跑圆形裁剪动画，避免中间闪一下新主题。
       state.prepare(
-        image: image,
+        image: captured,
         scale: pixelRatio,
         origin: origin,
         maxRadius: maxRadius,

@@ -851,13 +851,6 @@ class _ListViewState extends ConsumerState<_ListView> {
   }
 
   Future<void> _load() async {
-    if (_group == '增值服务') {
-      setState(() {
-        _loading = false;
-        _error = null;
-      });
-      return;
-    }
     setState(() {
       _loading = true;
       _error = null;
