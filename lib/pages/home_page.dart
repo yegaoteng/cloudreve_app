@@ -1390,7 +1390,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         break;
       case MoreMenuAction.switchPolicy:
         // 与右上角「+」菜单同款悬浮窗，锚在加号按钮下方。
-        showSwitchPolicyPopup(context, anchorKey: _addMenuKey);
+        showSwitchPolicyPopup(context: context, anchorKey: _addMenuKey);
         break;
       case MoreMenuAction.pin:
         _toast(tr('固定到侧边栏功能暂未实现'));
