@@ -766,6 +766,83 @@ class CloudreveApi {
     await _patch('user/setting', data: settings);
   }
 
+  /// 上传单个分片（适用于本地存储或 relay 模式）。
+  Future<void> uploadChunk({
+    required String sessionId,
+    required int index,
+    required List<int> bytes,
+    CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
+  }) async {
+    final Options options = Options(
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': '${bytes.length}',
+      },
+      sendTimeout: const Duration(minutes: 10),
+      receiveTimeout: const Duration(minutes: 5),
+    );
+    await _ensureFreshToken();
+    try {
+      final resp = await dio.post<dynamic>(
+        'file/upload/$sessionId/$index',
+        data: bytes,
+        options: options,
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
+      );
+      _unwrap(resp);
+    } on DioException catch (e) {
+      if (cancelToken?.isCancelled == true) rethrow;
+      if (e.response?.statusCode == 401 && await _tryRefresh()) {
+        final resp = await dio.post<dynamic>(
+          'file/upload/$sessionId/$index',
+          data: bytes,
+          options: options,
+          cancelToken: cancelToken,
+          onSendProgress: onSendProgress,
+        );
+        _unwrap(resp);
+        return;
+      }
+      _logError('file/upload/$sessionId/$index', e);
+      throw toApiException(e);
+    } catch (e) {
+      _logError('file/upload/$sessionId/$index', e);
+      throw toApiException(e);
+    }
+  }
+
+  /// 删除文件 / 文件夹。
+  ///
+  /// [unlink]：保留物理文件，仅解除引用（需用户组开启“高级删除选项”）。
+  /// [skipSoftDelete]：为 true 时跳过回收站直接彻底删除；
+  /// 为 false 时移入回收站（若站点回收站可用）。
+  Future<void> deleteFiles({
+    required List<String> uris,
+    bool unlink = false,
+    bool skipSoftDelete = false,
+  }) async {
+    await _delete('file', data: {
+      'uris': uris,
+      'unlink': unlink,
+      'skip_soft_delete': skipSoftDelete,
+    });
+  }
+
+  /// 从回收站恢复到原位置。
+  Future<void> restoreFiles({required List<String> uris}) async {
+    await _post('file/restore', data: {'uris': uris});
+  }
+
+  /// 删除上传会话（取消或失败清理时使用）。
+  Future<void> deleteUploadSession({
+    required String id,
+    required String uri,
+  }) async {
+    await _delete('file/upload', data: {'id': id, 'uri': uri});
+  }
+
   // ---------- 管理面板（路径与官方前端 src/api/api.ts 保持一致） ----------
 
   /// 面板首页概览；[generate] 为 true 时让服务端重新计算趋势图数据。
