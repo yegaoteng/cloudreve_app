@@ -229,3 +229,15 @@ Release 里的 `cloudreve-<版本>-unsigned.ipa` 是**未签名**包，不能像
 - **UI 消失根因**：beta.26 为了修 `unknown policy id`，只保留能从列表/详情拿到 `hash_id` 的策略；而 v4 的 `POST /admin/policy` 返回 `*ent.StoragePolicy`（数字主键），`GET /admin/policy/{id}` 同样不下发 `hash_id`，于是策略被全部过滤，侧边栏胶囊滑块和排序菜单底部的「按存储策略筛选」分组一起消失。现在策略列表一次请求拿全、不再逐条查详情、不再按 hash_id 过滤；管理员只要站点有策略，两处都会显示。
 - **上传策略改走官方路径**：`DirectoryListing` 解析 `GET /file` 的 `storage_policy.id`（HashID 字符串，与官方 `UploadSessionRequest.policy_id` 一致）。滑块选中策略时提交官方 `UserSetting.preferred_policy`（后台数字主键），随后发 `files_changed` 重新拉目录；创建上传会话时优先用列表自带的 `hash_id`，否则用服务端目录响应的 HashID，绝不再把数字主键提交给 `/file/upload`。服务端忽略 `preferred_policy` 时回退目录默认策略，不会报 `unknown policy id`。
 - **筛选**：排序菜单的「按存储策略筛选」分组用 `p.id` 走 `conditions.file_policy`，在普通目录、分类、搜索等视图下都可用；选中后展示该策略的后台文件列表。
+
+## beta.28 切换存储策略改为直接修改管理员用户组
+
+之前 beta.27 用 `PATCH /user/setting` 提交 `preferred_policy`，但官方 `PatchUserSetting` 根本没有该字段（它属于后台 `User.settings`），所以点击滑块后服务端完全没变，切换不生效。
+
+现在改为与官方后台「用户组 → 可用存储策略」完全一致的做法：
+
+- `GET /admin/group/{id}` 取当前管理员所属用户组的完整 `GroupEnt`（组 id 取登录响应的 `group.id`；若不是数字，则从 `POST /admin/group` 列表里找 permissions boolset 第 0 位为 1 的管理员组）。
+- 按官方 `groupValueFilter` 把 `edges.storage_policies` 设为 `{"id": <策略数字ID>}`，`PUT /admin/group/{id}` 提交 `{"group": GroupEnt}`。
+- 只改这一个管理员用户组，其它普通用户组与所有用户个人设置都不动；滑块本身仍仅管理员可见。
+- 保存成功后发 `files_changed` 重新拉目录，服务端 `GET /file` 的 `storage_policy.id` 随即变成新策略的 HashID；上传会话继续取该 HashID 作为 `policy_id`，不会再出现 `unknown policy id`。
+- 选「默认」时不写后台，仅清本地选中，上传回退目录默认策略；后台保存失败会回滚滑块选中态并提示，避免界面与服务端不一致。

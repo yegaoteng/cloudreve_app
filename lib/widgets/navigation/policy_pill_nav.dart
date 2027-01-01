@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/app_events.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/app_colors.dart';
-import '../../providers/api_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/storage_policy_provider.dart';
@@ -38,20 +37,38 @@ class _PolicyPillNavState extends ConsumerState<PolicyPillNav> {
     super.dispose();
   }
 
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+    );
+  }
+
   Future<void> _select(int idx, List<AdminPolicy> policies) async {
-    // 官方 UserSetting.preferred_policy 用后台数字主键；上传会话的
-    // policy_id 则由服务端在 GET /file 的 storage_policy.id 里下发。
+    final l10n = AppLocalizations.of(context);
+    final previous = ref.read(settingsProvider).uploadPolicyId;
+    // 像官方后台编辑用户组那样，直接改当前管理员用户组的「可用存储策略」；
+    // 普通用户组不参与，也不会改动任何用户个人设置。
     final selected = idx == 0 ? '' : policies[idx - 1].id;
     await ref.read(settingsProvider.notifier).setUploadPolicyId(selected);
-    try {
-      await ref.read(apiProvider).patchUserSettings({
-        'preferred_policy': selected.isEmpty ? 0 : int.tryParse(selected) ?? 0,
-      });
-      // 重新拉取目录，让 storage_policy.id 变成刚选中的策略。
+    if (selected.isNotEmpty) {
+      try {
+        await applyAdminGroupPolicy(ref, selected);
+        // 重新拉取目录，让 GET /file 的 storage_policy.id 变成刚选中的策略。
+        AppEventBus.emit(AppEventBus.filesChanged);
+        _toast(l10n.t('已切换上传存储策略'));
+      } catch (e) {
+        // 后台没改成就必须回滚选中态，否则滑块与服务端状态不一致，
+        // 上传会带错 policy_id。
+        await ref
+            .read(settingsProvider.notifier)
+            .setUploadPolicyId(previous);
+        _toast(l10n.t('切换存储策略失败：{error}', args: {'error': '$e'}));
+      }
+    } else {
+      // 「默认」：不写后台，只清本地选中，上传回退目录默认策略。
       AppEventBus.emit(AppEventBus.filesChanged);
-    } catch (_) {
-      // 服务端忽略该字段时仍保留本地选中态，上传回退目录默认策略，
-      // 且不会再把数字主键当 policy_id 提交（避免 unknown policy id）。
+      _toast(l10n.t('已恢复默认存储策略'));
     }
     // 让选中项滚进可视区；滚动失败不影响切换本身。
     if (_scroll.hasClients) {

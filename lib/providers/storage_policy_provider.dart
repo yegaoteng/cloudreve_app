@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/file_item.dart';
@@ -80,3 +82,62 @@ final policyFilesProvider =
     );
   }).toList();
 });
+
+/// 对齐官方后台「用户组 → 可用存储策略」的保存方式，只改当前管理员所属的
+/// 用户组，其它（普通用户）组保持不变。
+///
+/// 官方 `GroupSettingWrapper` 的流程是：`GET /admin/group/{id}` 拿完整
+/// `GroupEnt`，把 `edges.storage_policies` 设为 `{id: <策略数字ID>}`，再
+/// `PUT /admin/group/{id}` 提交 `{group: GroupEnt}`。改完服务端目录响应
+/// `GET /file` 的 `storage_policy.id` 即为新策略的 HashID，上传会话直接取它
+/// 作为 `policy_id`，无需 App 自己编码 HashID 或改用户个人设置。
+///
+/// [policyId] 为空表示「默认」：不写后台，只清本地选中态，上传回退目录默认。
+/// 返回被修改的用户组 ID，便于界面提示。
+Future<String?> applyAdminGroupPolicy(WidgetRef ref, String policyId) async {
+  if (policyId.isEmpty) return null;
+  final api = ref.read(apiProvider);
+  final user = ref.read(authProvider).user;
+
+  // 组 ID 优先取登录响应的 group.id；若不是数字（有些版本是 HashID），
+  // 则从 /admin/group 列表里找 permissions boolset 第 0 位为 1 的管理员组。
+  var groupId = user?.group?.id ?? '';
+  if (!RegExp(r'^\d+$').hasMatch(groupId)) {
+    final res = await api.adminList('group',
+        rowsKey: 'groups', page: 1, pageSize: 100);
+    groupId = '';
+    for (final row in res.rows) {
+      final permission = '${row['permissions'] ?? ''}';
+      var isAdmin = false;
+      try {
+        final bytes = base64Decode(permission);
+        isAdmin = bytes.isNotEmpty && (bytes[0] & 0x01) != 0;
+      } catch (_) {
+        isAdmin = false;
+      }
+      if (isAdmin) {
+        groupId = '${row['id'] ?? ''}';
+        break;
+      }
+    }
+  }
+  if (groupId.isEmpty || !RegExp(r'^\d+$').hasMatch(groupId)) {
+    throw StateError('找不到管理员用户组');
+  }
+
+  final detail = await api.adminGetDetail('group', groupId);
+  final group = detail['group'] is Map
+      ? Map<String, dynamic>.from(detail['group'] as Map)
+      : Map<String, dynamic>.from(detail);
+  final policyNumeric = int.tryParse(policyId) ?? 0;
+  if (policyNumeric <= 0) throw StateError('无效的存储策略');
+
+  // 官方 groupValueFilter：edges 只保留 storage_policies.id。
+  final entity = Map<String, dynamic>.from(group)
+    ..['edges'] = {
+      'storage_policies': {'id': policyNumeric},
+    };
+  await api.adminUpsert('group',
+      wrapKey: 'group', entity: entity, id: groupId);
+  return groupId;
+}
