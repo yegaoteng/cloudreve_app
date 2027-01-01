@@ -20,7 +20,9 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-ipa-${{ github.ref }}
+  # workflow_run 下 github.ref 恒为默认分支，连续发版会把排队的 iOS 任务互相取消；
+  # 按 commit 分组，同一次推送的重复触发仍会合并。
+  group: ios-ipa-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
