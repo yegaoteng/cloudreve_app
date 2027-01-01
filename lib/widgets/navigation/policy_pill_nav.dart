@@ -37,7 +37,8 @@ class _PolicyPillNavState extends ConsumerState<PolicyPillNav> {
   }
 
   void _select(int idx, List<AdminPolicy> policies) {
-    final id = idx == 0 ? '' : policies[idx - 1].id;
+    // 上传会话要的是 hash_id，不是后台数字主键。
+    final id = idx == 0 ? '' : policies[idx - 1].hashId;
     ref.read(settingsProvider.notifier).setUploadPolicyId(id);
     // 让选中项滚进可视区；滚动失败不影响切换本身。
     if (_scroll.hasClients) {
@@ -66,7 +67,7 @@ class _PolicyPillNavState extends ConsumerState<PolicyPillNav> {
     final current = ref.watch(settingsProvider).uploadPolicyId;
     var idx = 0;
     for (var i = 0; i < policies.length; i++) {
-      if (policies[i].id == current) idx = i + 1;
+      if (policies[i].hashId == current) idx = i + 1;
     }
     final items = <String>[l10n.t('默认'), ...policies.map((p) => p.name)];
     final count = items.length;

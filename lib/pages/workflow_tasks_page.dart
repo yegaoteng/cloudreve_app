@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_events.dart';
 import '../core/theme/app_colors.dart';
 import '../providers/api_provider.dart';
 import '../widgets/file/file_icon.dart';
@@ -33,6 +34,9 @@ class _WorkflowTasksPageState extends ConsumerState<WorkflowTasksPage> {
   bool _loading = true;
   String? _error;
   Timer? _timer;
+
+  /// 已通知过完成的任务，避免轮询每 2 秒重复刷新目录。
+  Set<String> _completedTasks = {};
 
   @override
   void initState() {
@@ -69,6 +73,16 @@ class _WorkflowTasksPageState extends ConsumerState<WorkflowTasksPage> {
         }
       }
       if (!mounted) return;
+      // 服务端离线下载完成后文件才落盘，通知主页重新拉取目录。
+      final finished = list
+          .where((t) => '${t['status'] ?? ''}' == 'completed')
+          .map((t) => '${t['id'] ?? ''}')
+          .toSet();
+      final fresh = finished.difference(_completedTasks);
+      _completedTasks = finished;
+      if (fresh.isNotEmpty) {
+        AppEventBus.emit(AppEventBus.filesChanged);
+      }
       setState(() {
         _tasks = list;
         _progress = progress;

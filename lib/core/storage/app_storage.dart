@@ -32,7 +32,9 @@ class AppStorage {
   static const _kBackgroundPath = 'background_path';
   static const _kBackgroundDim = 'background_dim';
   static const _kBackgroundBlur = 'background_blur';
-  static const _kUploadPolicyId = 'upload_policy_id';
+  // beta.25 曾把后台数字主键写进 upload_policy_id；改用新 key 存储 hash id，
+  // 避免升级后把旧的数字 id 提交给 /file/upload。
+  static const _kUploadPolicyHashId = 'upload_policy_hash_id';
 
   AppStorage(this._prefs, this._secure);
 
@@ -58,9 +60,10 @@ class AppStorage {
       _prefs.setDouble(_kBackgroundBlur, v);
 
   // ---------- 上传存储策略（仅管理员可切换） ----------
-  String getUploadPolicyId() => _prefs.getString(_kUploadPolicyId) ?? '';
+  String getUploadPolicyId() =>
+      _prefs.getString(_kUploadPolicyHashId) ?? '';
   Future<void> setUploadPolicyId(String v) =>
-      _prefs.setString(_kUploadPolicyId, v);
+      _prefs.setString(_kUploadPolicyHashId, v);
 
   // ---------- 主题 ----------
   String getThemeMode() => _prefs.getString(_kThemeMode) ?? 'system';

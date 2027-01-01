@@ -48,6 +48,12 @@ class AppEventBus {
     return pending;
   }
 
+  /// Dart 侧主动派发事件（例如上传完成、文件增删改后通知目录刷新）。
+  static void emit(String event) => _emit(event);
+
+  /// 文件列表发生变化，监听方应重新拉取当前目录。
+  static const String filesChanged = 'files_changed';
+
   static void _emit(String event) {
     for (final listener in List<void Function(String)>.of(_listeners)) {
       listener(event);

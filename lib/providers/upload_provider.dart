@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_events.dart';
 import '../core/upload/upload_manager.dart';
 import '../core/upload/upload_strategy.dart';
 import 'api_provider.dart';
@@ -25,6 +26,9 @@ final uploadManagerProvider =
 class UploadManagerNotifier extends Notifier<UploadManagerState> {
   late UploadManager _manager;
 
+  /// 已经通知过「完成」的任务 id，避免每次进度通知都重复刷新目录。
+  final Set<String> _completedNotified = {};
+
   @override
   UploadManagerState build() {
     final manager = UploadManager(
@@ -34,7 +38,9 @@ class UploadManagerNotifier extends Notifier<UploadManagerState> {
         final isAdmin = ref.read(authProvider).user?.isAdmin ?? false;
         if (!isAdmin) return null;
         final id = ref.read(settingsProvider).uploadPolicyId;
-        return id.isEmpty ? null : id;
+        // 纯数字是后台主键，不是 hash id，提交会得到 "unknown policy id"。
+        if (id.isEmpty || RegExp(r'^\d+$').hasMatch(id)) return null;
+        return id;
       },
     );
     _manager = manager;
@@ -49,5 +55,14 @@ class UploadManagerNotifier extends Notifier<UploadManagerState> {
 
   void _onManagerChanged() {
     state = UploadManagerState(_manager);
+    final completed = _manager.tasks
+        .where((t) => t.status.name == 'completed')
+        .map((t) => t.id)
+        .toSet();
+    final fresh = completed.difference(_completedNotified);
+    _completedNotified
+      ..retainWhere(completed.contains)
+      ..addAll(fresh);
+    if (fresh.isNotEmpty) AppEventBus.emit(AppEventBus.filesChanged);
   }
 }

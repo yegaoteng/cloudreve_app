@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_events.dart';
 import '../core/format/date_time.dart';
 import '../core/navigation/app_page_route.dart';
 import '../core/theme/app_colors.dart';
@@ -89,6 +90,7 @@ class _MySharesPageState extends ConsumerState<MySharesPage> {
       if (!mounted) return;
       _toast(tr('已删除'));
       _reload();
+      AppEventBus.emit(AppEventBus.filesChanged);
     } catch (e) {
       print('[MySharesPage] 删除分享失败: $e');
       if (mounted) _toast(tr('删除失败，请重试'));

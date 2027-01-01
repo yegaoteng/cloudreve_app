@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_events.dart';
 import '../core/format/date_time.dart';
 import '../core/theme/app_colors.dart';
 import '../models/file_item.dart';
@@ -80,6 +81,7 @@ class _TrashPageState extends ConsumerState<TrashPage> {
       if (!mounted) return;
       _toast(tr('已恢复'));
       _reload();
+      AppEventBus.emit(AppEventBus.filesChanged);
     } catch (e) {
       print('[TrashPage] 恢复失败: $e');
       if (mounted) _toast(tr('恢复失败，请重试'));
@@ -104,6 +106,7 @@ class _TrashPageState extends ConsumerState<TrashPage> {
       if (!mounted) return;
       _toast(tr('已彻底删除'));
       _reload();
+      AppEventBus.emit(AppEventBus.filesChanged);
     } catch (e) {
       print('[TrashPage] 彻底删除失败: $e');
       if (mounted) _toast(tr('删除失败，请重试'));

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_events.dart';
 import '../core/i18n/app_localizations.dart';
 import '../core/navigation/app_page_route.dart';
 import '../core/network/api_exception.dart';
@@ -71,6 +72,27 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  @override
+  void initState() {
+    super.initState();
+    AppEventBus.addListener(_onAppEvent);
+  }
+
+  @override
+  void dispose() {
+    AppEventBus.removeListener(_onAppEvent);
+    super.dispose();
+  }
+
+  /// 上传完成、增删改等文件变更后自动刷新当前目录。
+  void _onAppEvent(String event) {
+    if (event != AppEventBus.filesChanged || !mounted) return;
+    _refresh();
+  }
+
+  void _notifyFilesChanged() =>
+      AppEventBus.emit(AppEventBus.filesChanged);
+
   FileCategory? _category;
   String _searchKeyword = '';
   DateTime? _lastBackPress;
@@ -248,6 +270,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _refresh() {
+    // 上传 / 删除 / 重命名后容量与共享快捷方式也可能变化，一并刷新。
+    ref.invalidate(capacityProvider);
+    ref.invalidate(sharedWithMeProvider);
     if (_browse.policyFilter.isNotEmpty) {
       ref.invalidate(policyFilesProvider(_browse.policyFilter));
       return;
@@ -755,7 +780,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (_path == '/') {
         ref.invalidate(directoryProvider(const DirectoryQuery('/')));
       }
-      _refresh();
+      _notifyFilesChanged();
       _toast(tr('已创建文件夹'));
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -787,7 +812,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           );
       if (!mounted) return;
       _toast(tr('离线下载任务已创建'));
-      _refresh();
+      _notifyFilesChanged();
       if (mounted) {
         Navigator.of(context).push(
           appPageRoute(builder: (_) => const WorkflowTasksPage()),
@@ -1027,7 +1052,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         ref.invalidate(directoryProvider(const DirectoryQuery('/')));
       }
       _clearSelection();
-      _refresh();
+      _notifyFilesChanged();
       _toast(tr('已重命名'));
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -1116,9 +1141,10 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (!mounted) return;
       if (deletingCurrentFolder) {
         _goUp();
+        _notifyFilesChanged();
       } else {
         _clearSelection();
-        _refresh();
+        _notifyFilesChanged();
       }
       _toast(options.skipSoftDelete ? tr('已彻底删除') : tr('已移入回收站'));
     } catch (e) {
