@@ -38,6 +38,8 @@ import '../widgets/popup/file_operations_popup.dart';
 import '../widgets/popup/more_menu_popup.dart';
 import '../widgets/popup/sort_popup.dart';
 import '../widgets/popup/user_menu_popup.dart';
+import '../widgets/popup/switch_policy_dialog.dart';
+import 'user_settings_page.dart';
 import '../widgets/sheet/share_create_sheet.dart';
 import '../widgets/viewer/image_viewer.dart';
 import '../widgets/viewer/video_player_viewer.dart';
@@ -684,7 +686,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         break;
       case UserMenuAction.settings:
       case UserMenuAction.profile:
-        _toast(tr('功能暂未实现'));
+        Navigator.of(context).push(
+          appPageRoute(builder: (_) => const UserSettingsPage()),
+        );
         break;
     }
   }
@@ -1383,6 +1387,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     switch (action) {
       case MoreMenuAction.refresh:
         _refresh();
+        break;
+      case MoreMenuAction.switchPolicy:
+        showSwitchPolicyDialog(context);
         break;
       case MoreMenuAction.pin:
         _toast(tr('固定到侧边栏功能暂未实现'));

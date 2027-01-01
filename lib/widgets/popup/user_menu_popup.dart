@@ -78,6 +78,10 @@ class UserMenuPopup extends StatelessWidget {
                   label: tr('管理面板'),
                   onTap: () => onAction(UserMenuAction.managePanel)),
             PopupItem(
+                icon: Icons.person_outline,
+                label: tr('个人设置'),
+                onTap: () => onAction(UserMenuAction.profile)),
+            PopupItem(
                 icon: Icons.logout,
                 label: tr('退出登录'),
                 onTap: () => onAction(UserMenuAction.logout)),

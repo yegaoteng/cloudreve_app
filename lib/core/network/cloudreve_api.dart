@@ -707,15 +707,53 @@ class CloudreveApi {
     int? lastModified,
     String? mimeType,
     String? entityType,
+    String? policyId,
   }) async {
     final data = await _put('file/upload', data: {
       'uri': uri,
       'size': size,
+      // 官方 UploadSessionRequest.policy_id：切换存储策略后按所选策略建会话。
+      if (policyId != null && policyId.isNotEmpty) 'policy_id': policyId,
       if (lastModified != null) 'last_modified': lastModified,
       if (mimeType != null) 'mime_type': mimeType,
       if (entityType != null) 'entity_type': entityType,
     });
     return UploadSession.fromJson(data as Map<String, dynamic>);
+  }
+
+  // ---------- 个人设置（官方 /user/setting） ----------
+
+  /// 读取当前用户设置（官方 GET /user/setting）。
+  Future<Map<String, dynamic>> getUserSettings() async {
+    final data = await _get('user/setting');
+    return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+  }
+
+  /// 更新用户设置（官方 PATCH /user/setting，只提交改动字段）。
+  Future<void> patchUserSettings(Map<String, dynamic> settings) async {
+    await _patch('user/setting', data: settings);
+  }
+
+  /// 列出存储策略（官方 POST /admin/policy，管理员可用）。
+  Future<List<Map<String, dynamic>>> listStoragePolicies() async {
+    final data = await _post('admin/policy', data: {
+      'page': 1,
+      'page_size': 100,
+      'order_by': '',
+      'order_direction': 'desc',
+      'conditions': <String, dynamic>{},
+    });
+    List<dynamic>? rows;
+    if (data is List) {
+      rows = data;
+    } else if (data is Map) {
+      final v = data['policies'] ?? data['rows'] ?? data['data'];
+      if (v is List) rows = v;
+    }
+    return (rows ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
   }
 
   /// 上传单个分片（适用于本地存储或 relay 模式）。

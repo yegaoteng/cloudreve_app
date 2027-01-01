@@ -541,6 +541,11 @@ class _SummaryViewState extends ConsumerState<_SummaryView> {
                           fontSize: 12,
                           color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      '服务端镜像：ghcr.io/sfr97/cloudreve-new:latest',
+                      style: TextStyle(fontSize: 11, color: Colors.grey),
+                    ),
                   ],
                 ),
               ),
@@ -1424,6 +1429,109 @@ const List<AdminSettingField> _settingFields = [
   AdminSettingField('queue_remote_download_retry_delay', 'queue_remote_download_retry_delay', '队列', kind: AdminSettingKind.number),
 ];
 
+/// 官方后台各设置分区的标题与字段顺序。
+///
+/// 逐项对照官方 `Settings.tsx` 的 SettingsWrapper keys 与对应组件
+/// （SiteInformation / UserSession / Captcha / Media / Email / Appearance /
+/// Server / Queue）内的 SettingSection 排列；网页端每个分区是一张卡片，
+/// App 端同样按分区卡片呈现，方便按网页端的位置找配置项。
+class _OfficialSection {
+  final String title;
+  final List<String> keys;
+  const _OfficialSection(this.title, this.keys);
+}
+
+const Map<String, List<_OfficialSection>> _officialSections = {
+  '站点信息': [
+    _OfficialSection('基本信息', [
+      'siteName', 'siteDes', 'siteURL', 'siteScript'
+    ]),
+    _OfficialSection('品牌标识', [
+      'site_logo', 'site_logo_light', 'pwa_small_icon', 'pwa_medium_icon',
+      'pwa_large_icon'
+    ]),
+    _OfficialSection('条款与政策', ['tos_url', 'privacy_policy_url']),
+    _OfficialSection('应用推广', [
+      'show_app_promotion', 'show_desktop_app_promotion'
+    ]),
+  ],
+  '用户会话': [
+    _OfficialSection('账户管理', [
+      'register_enabled', 'email_active', 'authn_enabled',
+      'expose_user_email', 'default_group'
+    ]),
+    _OfficialSection('头像', [
+      'avatar_path', 'avatar_size', 'avatar_size_l', 'gravatar_server'
+    ]),
+  ],
+  '验证码': [
+    _OfficialSection('验证码', [
+      'login_captcha', 'reg_captcha', 'forget_captcha', 'captcha_type'
+    ]),
+    _OfficialSection('验证码提供商', [
+      'captcha_ReCaptchaKey', 'captcha_ReCaptchaSecret',
+      'captcha_turnstile_site_key', 'captcha_turnstile_site_secret',
+      'captcha_cap_instance_url', 'captcha_cap_site_key',
+      'captcha_cap_secret_key', 'captcha_cap_asset_server'
+    ]),
+    _OfficialSection('图形验证码', [
+      'captcha_mode', 'captcha_CaptchaLen', 'captcha_ComplexOfNoiseText',
+      'captcha_ComplexOfNoiseDot', 'captcha_IsShowHollowLine',
+      'captcha_IsShowNoiseDot', 'captcha_IsShowNoiseText',
+      'captcha_IsShowSlimeLine', 'captcha_IsShowSineLine'
+    ]),
+  ],
+  '媒体处理': [
+    _OfficialSection('缩略图基础', [
+      'thumb_width', 'thumb_height', 'thumb_entity_suffix',
+      'thumb_encode_method', 'thumb_encode_quality', 'thumb_gc_after_gen'
+    ]),
+    _OfficialSection('缩略图生成器', [
+      'thumb_builtin_enabled', 'thumb_builtin_max_size',
+      'thumb_vips_enabled', 'thumb_vips_path', 'thumb_vips_max_size',
+      'thumb_vips_exts', 'thumb_ffmpeg_enabled', 'thumb_ffmpeg_path',
+      'thumb_ffmpeg_max_size', 'thumb_ffmpeg_exts', 'thumb_ffmpeg_seek',
+      'thumb_ffmpeg_extra_args', 'thumb_libreoffice_enabled',
+      'thumb_libreoffice_path', 'thumb_libreoffice_max_size',
+      'thumb_libreoffice_exts', 'thumb_music_cover_enabled',
+      'thumb_music_cover_exts', 'thumb_music_cover_max_size',
+      'thumb_libraw_enabled', 'thumb_libraw_path', 'thumb_libraw_max_size',
+      'thumb_libraw_exts'
+    ]),
+    _OfficialSection('媒体元数据', [
+      'media_meta_exif', 'media_meta_exif_size_local',
+      'media_meta_exif_size_remote', 'media_meta_exif_brute_force',
+      'media_meta_music', 'media_meta_music_size_local',
+      'media_exif_music_size_remote', 'media_meta_ffprobe',
+      'media_meta_ffprobe_path', 'media_meta_ffprobe_size_local',
+      'media_meta_ffprobe_size_remote', 'media_meta_geocoding',
+      'media_meta_geocoding_mapbox_ak'
+    ]),
+  ],
+  '邮件': [
+    _OfficialSection('SMTP', [
+      'fromName', 'fromAdress', 'smtpHost', 'smtpPort', 'smtpUser',
+      'smtpPass', 'replyTo', 'smtpEncryption', 'mail_keepalive'
+    ]),
+    _OfficialSection('邮件模板', [
+      'mail_activation_template', 'mail_reset_template'
+    ]),
+  ],
+  '外观': [
+    _OfficialSection('主题选项', ['theme_options', 'defaultTheme']),
+    _OfficialSection('自定义', [
+      'custom_nav_items', 'headless_footer_html',
+      'headless_bottom_html', 'sidebar_bottom_html'
+    ]),
+  ],
+  '服务器': [
+    _OfficialSection('服务器', [
+      'temp_path', 'siteID', 'hash_id_salt',
+      'access_token_ttl', 'refresh_token_ttl', 'cron_garbage_collect'
+    ]),
+  ],
+};
+
 /// 设置分组（tab），与官方 ResponsiveTabs 顺序一致。
 final List<String> _settingGroups = [
   '站点信息',
@@ -1763,42 +1871,40 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
     );
   }
 
-  /// 官方 SettingSection：把该 tab 的字段按类型切成多张 BorderedCard。
+  /// 官方 SettingSection：按网页端的分区标题与字段顺序切卡片。
   Widget _buildSections() {
     final l10n = AppLocalizations.of(context);
-    final fields = _fields;
-    final groups = <String, List<AdminSettingField>>{};
-    for (final f in fields) {
-      final key = f.kind == AdminSettingKind.boolean
-          ? l10n.t('开关选项')
-          : (f.kind == AdminSettingKind.number
-              ? l10n.t('数值参数')
-              : (f.kind == AdminSettingKind.select
-                  ? l10n.t('枚举选项')
-                  : l10n.t('文本与路径')));
-      groups.putIfAbsent(key, () => []).add(f);
+    final byKey = {for (final f in _fields) f.key: f};
+    final used = <String>{};
+    final cards = <Widget>[];
+    for (final section in _officialSections[_group] ?? const []) {
+      final fields = section.keys
+          .where((k) => byKey.containsKey(k))
+          .map((k) => byKey[k]!)
+          .toList();
+      if (fields.isEmpty) continue;
+      used.addAll(fields.map((f) => f.key));
+      cards.add(_AdminPaper(
+        title: '${_tabLabel(_group)} · ${section.title}',
+        trailing: IconButton(
+          tooltip: l10n.t('刷新'),
+          icon: const Icon(Icons.refresh, size: 18),
+          onPressed: _loading ? null : _load,
+        ),
+        child: Column(children: [for (final f in fields) _field(f)]),
+      ));
     }
-    const order = ['开关选项', '枚举选项', '数值参数', '文本与路径'];
+    // 官方组件未直接渲染、但 SettingsWrapper 里仍可提交的配置项。
+    final rest = _fields.where((f) => !used.contains(f.key)).toList();
+    if (rest.isNotEmpty) {
+      cards.add(_AdminPaper(
+        title: '${_tabLabel(_group)} · ${l10n.t('其他参数')}',
+        child: Column(children: [for (final f in rest) _field(f)]),
+      ));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final name in order)
-          if (groups[l10n.t(name)]?.isNotEmpty ?? false)
-            _AdminPaper(
-              title: '${_tabLabel(_group)} · ${l10n.t(name)}',
-              trailing: IconButton(
-                tooltip: l10n.t('刷新'),
-                icon: const Icon(Icons.refresh, size: 18),
-                onPressed: _loading ? null : _load,
-              ),
-              child: Column(
-                children: [
-                  for (final f in groups[l10n.t(name)]!) _field(f),
-                ],
-              ),
-            ),
-        const SizedBox(height: 8),
-      ],
+      children: [...cards, const SizedBox(height: 8)],
     );
   }
 }

@@ -23,6 +23,12 @@ class AppStorage {
   static const _kUpdateCheckInterval = 'update_check_interval';
   static const _kSiteSource = 'site_source';
   static const _kUiStyle = 'ui_style';
+  static const _kSelectedPolicyId = 'selected_policy_id';
+  static const _kSelectedPolicyName = 'selected_policy_name';
+  static const _kTimeZone = 'user_time_zone';
+  static const _kTreeViewAutoExpand = 'user_tree_view_auto_expand';
+  static const _kFolderClickAction = 'user_folder_click_action';
+  static const _kPreferredTheme = 'user_preferred_theme';
   static const _kUpdateLastCheckAt = 'update_last_check_at';
 
   AppStorage(this._prefs, this._secure);
@@ -59,6 +65,32 @@ class AppStorage {
 
   // ---------- 检查更新 ----------
   /// 自动检查频率：launch / daily / weekly / monthly，默认每次启动。
+  String getTimeZone() =>
+      _prefs.getString(_kTimeZone) ?? 'Asia/Shanghai';
+  Future<void> setTimeZone(String v) => _prefs.setString(_kTimeZone, v);
+  bool getTreeViewAutoExpand() =>
+      _prefs.getBool(_kTreeViewAutoExpand) ?? false;
+  Future<void> setTreeViewAutoExpand(bool v) =>
+      _prefs.setBool(_kTreeViewAutoExpand, v);
+  String getFolderClickAction() =>
+      _prefs.getString(_kFolderClickAction) ?? 'open';
+  Future<void> setFolderClickAction(String v) =>
+      _prefs.setString(_kFolderClickAction, v);
+  String getPreferredTheme() => _prefs.getString(_kPreferredTheme) ?? '';
+  Future<void> setPreferredTheme(String v) =>
+      _prefs.setString(_kPreferredTheme, v);
+
+  String getSelectedPolicyId() =>
+      _prefs.getString(_kSelectedPolicyId) ?? '';
+
+  String getSelectedPolicyName() =>
+      _prefs.getString(_kSelectedPolicyName) ?? '';
+
+  Future<void> setSelectedPolicy(String id, String name) async {
+    await _prefs.setString(_kSelectedPolicyId, id);
+    await _prefs.setString(_kSelectedPolicyName, name);
+  }
+
   String getUiStyle() => _prefs.getString(_kUiStyle) ?? 'classic';
 
   Future<void> setUiStyle(String value) => _prefs.setString(_kUiStyle, value);
