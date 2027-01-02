@@ -304,6 +304,8 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
           uploadUrl:
               session.uploadUrls.isNotEmpty ? session.uploadUrls.first : '',
           uploadUrls: session.uploadUrls,
+          completeURL: session.completeURL,
+          etags: const [],
           credential: session.credential ?? '',
           storageType: session.storagePolicyType ?? '',
           relay: session.relay,
@@ -383,10 +385,11 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
           const maxUploadRetries = 3;
           final isOneDrive = current.strategyId == 'onedrive' ||
               current.storageType == 'onedrive';
+          String? partEtag;
           for (var attempt = 0;; attempt++) {
             sentAll = false;
             try {
-              await strategy.uploadChunk(
+              partEtag = await strategy.uploadChunk(
                 api: apiOf(),
                 task: current,
                 index: index,
@@ -421,9 +424,19 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
         if (current.status != UploadStatus.uploading) return;
 
         // 分片完成时以精确值落盘，避免 onSendProgress 带来的中间值误差累积。
+        // S3 类策略同时保存 ETag，供最后合并分片构造 Part 清单。
+        final etags = List<String>.of(current.etags);
+        if (partEtag != null && partEtag.isNotEmpty) {
+          if (etags.length == index) {
+            etags.add(partEtag);
+          } else if (etags.length > index) {
+            etags[index] = partEtag;
+          }
+        }
         _updateTask(current.copyWith(
           uploadedChunks: index + 1,
           uploadedBytes: chunkTotal,
+          etags: etags,
         ));
         await _persist();
       }
@@ -496,6 +509,10 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
   bool _hasValidSession(UploadTask task) {
     final id = task.sessionId;
     if (id == null || id.isEmpty || task.expires <= 0) return false;
+    // beta.29 的 S3 任务没有存 completeURL/ETag，复用旧会话会无法合并分片。
+    if (task.strategyId == 's3_like' && (task.completeURL ?? '').isEmpty) {
+      return false;
+    }
     return DateTime.now().millisecondsSinceEpoch < task.expires * 1000;
   }
 

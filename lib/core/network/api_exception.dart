@@ -18,7 +18,9 @@ class ApiException implements Exception {
   bool get isTwoFactor => code == twoFactorRequired;
 
   @override
-  String toString() => message.isNotEmpty ? message : 'Error ($code)';
+  String toString() => message.isNotEmpty
+      ? message
+      : tr('服务端返回错误（code {code}）', args: {'code': '$code'});
 }
 
 ApiException toApiException(Object e) {

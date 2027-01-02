@@ -246,3 +246,16 @@ Release 里的 `cloudreve-<版本>-unsigned.ipa` 是**未签名**包，不能像
 
 - **「没有适配的上传策略: s3」**：beta.28 修改管理员用户组策略已生效（网页端上传正常、后台显示 s3 兼容），但 App 的上传策略列表只有 local / onedrive / remote_chunk，且 remote_chunk 明确排除 s3。新增 `S3LikeUploadStrategy`：按官方上传文档和 `sendS3LikeCompleteUpload`，用创建会话返回的 `upload_urls`（每个分片一个预签名 URL，S3 UploadPart）逐个 PUT 直传二进制分片，覆盖全局 Dio 默认的 `application/json`，不注入 Authorization 等可能破坏签名的头；全部完成后按后端 callback 路由调用 `GET /callback/s3/{sessionId}/{key}`（ks3/cos 同 GET，oss/obs 用 POST）。`UploadTask` 持久化完整 `upload_urls` 列表以支持断点续传。
 - **「保存失败: JSON marshall error」**：存储策略编辑页保存时把 `GET /admin/policy/{id}` 的完整回传实体原样提交，而 ent 有时把 `settings` 以 JSON 字符串返回（官方 `StoragePolicy.settings` 是对象），还夹杂 `edges`、`created_at` 等只读元数据；Go 端反序列化 `UpsertStoragePolicyService` 失败。现在加载与提交时统一把 settings 还原成 Map、容器非 Map 时重建、提交只保留官方 `StoragePolicy` 可写字段白名单（id/name/type/server/bucket_name/.../settings），数值统一转 int。
+
+## beta.30 修复 S3 上传 error(-1)：补齐 CompleteMultipartUpload
+
+`error(-1)` 来自服务端响应 `{"code":-1,"msg":""}`（Cloudreve 在 S3 回调处理失败时常这样返回，见 issue #2847 同类现象），App 的空 message 异常在上传队列里就显示成 `Error (-1)`。
+
+根因是 beta.29 的 S3 策略漏了官方上传流程的第 3 步：Cloudreve v4 的 S3/KS3 上传要求客户端**先自行完成 CompleteMultipartUpload，再调回调**。之前只把分片 PUT 完就直接 `GET /callback/s3/{session}/{key}`，服务端发现分片没合并，返回 code -1 空 msg。
+
+现在按官方流程补齐：
+- 每个分片 PUT 成功后从响应头取 `ETag`（兼容 `x-amz-etag` 等变体），按顺序持久化到任务；
+- 全部分片完成后，用 ETag 构造 `<CompleteMultipartUpload><Part><PartNumber>n</PartNumber><ETag>...</ETag></Part>...</CompleteMultipartUpload>`，POST 到会话返回的 `completeURL`（`Content-Type: application/xml`），并检查 200 响应体里是否夹带 `<Error>`；
+- 合并成功后才调用 `GET /callback/s3/{session_id}/{callback_secret}`（ks3/cos GET，oss/obs POST）落库；
+- `UploadTask` 持久化 `completeURL` 与 `etags` 支持断点续传；beta.29 残留的旧 S3 任务因缺少这两个字段会强制重建上传会话；
+- 空 message 的 ApiException 现在显示「服务端返回错误（code -1）」，回调失败再带上阶段说明，不再只有一个无信息的 error(-1)。

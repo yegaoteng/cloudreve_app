@@ -100,6 +100,14 @@ class UploadTask {
   /// S3/OSS/COS/OBS/KS3 等对象存储策略按顺序取用。
   final List<String> uploadUrls;
 
+  /// 官方 `UploadCredential.completeURL`：预签名的
+  /// CompleteMultipartUpload 地址，S3 类策略合并分片时 POST 到此。
+  final String? completeURL;
+
+  /// 分片 PUT 响应头里的 ETag，顺序与分片序号一致；用于构造
+  /// CompleteMultipartUpload 的 Part 清单（断点续传也要持久化）。
+  final List<String> etags;
+
   /// 当前使用的上传策略 id（local / onedrive / remote_chunk / s3_like / ...）。
   final String strategyId;
 
@@ -129,6 +137,8 @@ class UploadTask {
     this.relay = false,
     this.callbackSecret,
     this.uploadUrls = const [],
+    this.completeURL,
+    this.etags = const [],
     this.strategyId = '',
     required this.createdAt,
     this.error,
@@ -166,6 +176,8 @@ class UploadTask {
     bool? relay,
     String? callbackSecret,
     List<String>? uploadUrls,
+    String? completeURL,
+    List<String>? etags,
     String? strategyId,
     String? error,
     bool clearError = false,
@@ -193,6 +205,8 @@ class UploadTask {
         relay: relay ?? this.relay,
         callbackSecret: callbackSecret ?? this.callbackSecret,
         uploadUrls: uploadUrls ?? this.uploadUrls,
+        completeURL: completeURL ?? this.completeURL,
+        etags: etags ?? this.etags,
         strategyId: strategyId ?? this.strategyId,
         createdAt: createdAt,
         error: clearError ? null : (error ?? this.error),
@@ -220,6 +234,8 @@ class UploadTask {
         'relay': relay,
         'callback_secret': callbackSecret,
         'upload_urls': uploadUrls,
+        'complete_url': completeURL,
+        'etags': etags,
         'strategy_id': strategyId,
         'created_at': createdAt.toIso8601String(),
         'error': error,
@@ -248,6 +264,10 @@ class UploadTask {
         relay: json['relay'] as bool? ?? false,
         callbackSecret: json['callback_secret'] as String?,
         uploadUrls: (json['upload_urls'] as List<dynamic>? ?? [])
+            .whereType<String>()
+            .toList(),
+        completeURL: json['complete_url'] as String?,
+        etags: (json['etags'] as List<dynamic>? ?? [])
             .whereType<String>()
             .toList(),
         strategyId: json['strategy_id'] as String? ?? '',

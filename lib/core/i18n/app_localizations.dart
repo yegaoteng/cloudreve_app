@@ -682,6 +682,15 @@ class AppLocalizations {
     '存储策略只提供了 {count} 个上传地址，无法上传第 {index} 个分片':
         'Only {count} upload URL(s) provided; cannot upload chunk {index}',
     '对象存储上传缺少回调 key': 'Missing callback key for object storage upload',
+    '服务端返回错误（code {code}）': 'Server returned error (code {code})',
+    '分片上传成功但服务端未返回 ETag，无法合并分片':
+        'Part uploaded but no ETag returned; cannot complete multipart upload',
+    '上传会话缺少合并分片地址': 'Upload session is missing the complete URL',
+    '分片 ETag 记录不完整，请重新上传':
+        'Part ETag records are incomplete; please upload again',
+    '合并分片失败：{error}': 'Failed to complete multipart upload: {error}',
+    '完成上传回调失败（code {code}）：{error}':
+        'Upload callback failed (code {code}): {error}',
     '本地文件可能已改变，请重新添加文件后再上传':
         'The local file may have changed. Add it again before uploading.',
     ' · {count} 个排队中': ' · {count} queued',

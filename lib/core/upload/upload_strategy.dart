@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../models/upload_task.dart';
 import '../log/app_log.dart';
+import '../network/api_exception.dart';
 import '../network/cloudreve_api.dart';
 import '../i18n/app_localizations.dart';
 
@@ -17,7 +18,10 @@ abstract class UploadStrategy {
   bool canHandle(UploadTask task);
 
   /// 上传一个分片。
-  Future<void> uploadChunk({
+  ///
+  /// 返回分片响应头里的 ETag（S3 类对象存储合并分片时需要），
+  /// 不需要 ETag 的策略返回 null。
+  Future<String?> uploadChunk({
     required CloudreveApi api,
     required UploadTask task,
     required int index,
@@ -51,7 +55,7 @@ class LocalUploadStrategy extends UploadStrategy {
   }
 
   @override
-  Future<void> uploadChunk({
+  Future<String?> uploadChunk({
     required CloudreveApi api,
     required UploadTask task,
     required int index,
@@ -67,6 +71,7 @@ class LocalUploadStrategy extends UploadStrategy {
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
     );
+    return null;
   }
 }
 
@@ -88,7 +93,7 @@ class OneDriveUploadStrategy extends UploadStrategy {
   }
 
   @override
-  Future<void> uploadChunk({
+  Future<String?> uploadChunk({
     required CloudreveApi api,
     required UploadTask task,
     required int index,
@@ -138,6 +143,7 @@ class OneDriveUploadStrategy extends UploadStrategy {
         '${response.redirects.map((r) => '${r.statusCode} ${r.location}').join(' -> ')}',
       );
     }
+    return null;
   }
 
   @override
@@ -183,7 +189,7 @@ class RemoteChunkUploadStrategy extends UploadStrategy {
   }
 
   @override
-  Future<void> uploadChunk({
+  Future<String?> uploadChunk({
     required CloudreveApi api,
     required UploadTask task,
     required int index,
@@ -216,6 +222,7 @@ class RemoteChunkUploadStrategy extends UploadStrategy {
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
     );
+    return null;
   }
 }
 
@@ -244,7 +251,7 @@ class S3LikeUploadStrategy extends UploadStrategy {
   }
 
   @override
-  Future<void> uploadChunk({
+  Future<String?> uploadChunk({
     required CloudreveApi api,
     required UploadTask task,
     required int index,
@@ -265,7 +272,7 @@ class S3LikeUploadStrategy extends UploadStrategy {
     );
     // 预签名 URL 的鉴权信息在 query 里，不注入 Authorization 等额外头；
     // 只覆盖全局 Dio 默认的两个头，避免 application/json 污染签名校验。
-    await api.dio.put<dynamic>(
+    final response = await api.dio.put<dynamic>(
       url,
       data: bytes,
       options: Options(
@@ -281,6 +288,16 @@ class S3LikeUploadStrategy extends UploadStrategy {
       cancelToken: cancelToken,
       onSendProgress: onSendProgress,
     );
+    // S3 CompleteMultipartUpload 需要每个分片的 ETag；不同兼容实现可能
+    // 用 ETag 或 x-amz-etag 等响应头名。
+    final etag = response.headers.value('etag') ??
+        response.headers.value('x-amz-etag') ??
+        response.headers.value('x-amz-meta-etag') ??
+        '';
+    if (etag.isEmpty) {
+      throw Exception(tr('分片上传成功但服务端未返回 ETag，无法合并分片'));
+    }
+    return etag;
   }
 
   @override
@@ -288,13 +305,62 @@ class S3LikeUploadStrategy extends UploadStrategy {
     required CloudreveApi api,
     required UploadTask task,
   }) async {
+    // 官方流程：先向预签名 completeURL POST CompleteMultipartUpload XML，
+    // 合并所有分片后，再通知 Cloudreve 回调落库。
+    final completeURL = task.completeURL ?? '';
+    if (completeURL.isEmpty) {
+      throw Exception(tr('上传会话缺少合并分片地址'));
+    }
+    if (task.etags.length < task.uploadedChunks) {
+      throw Exception(tr('分片 ETag 记录不完整，请重新上传'));
+    }
+    final xml = StringBuffer('<CompleteMultipartUpload>');
+    for (var i = 0; i < task.uploadedChunks; i++) {
+      final etag = _xmlEscape(task.etags[i]);
+      xml.write('<Part><PartNumber>${i + 1}</PartNumber>'
+          '<ETag>$etag</ETag></Part>');
+    }
+    xml.write('</CompleteMultipartUpload>');
+    final complete = await api.dio.post<dynamic>(
+      completeURL,
+      data: xml.toString(),
+      options: Options(
+        headers: const {
+          'Content-Type': 'application/xml',
+          'Accept': '*/*',
+        },
+        sendTimeout: const Duration(minutes: 5),
+        receiveTimeout: const Duration(minutes: 5),
+      ),
+    );
+    // 部分 S3 兼容实现在合并失败时仍返回 200 + XML 错误体。
+    final completeBody = complete.data?.toString() ?? '';
+    if (completeBody.contains('<Error>')) {
+      throw Exception(tr('合并分片失败：{error}', args: {'error': completeBody}));
+    }
     final key = task.callbackSecret ?? '';
     if (key.isEmpty) throw Exception(tr('对象存储上传缺少回调 key'));
-    await api.completeS3LikeUpload(
-      policyType: task.storageType,
-      sessionId: task.sessionId!,
-      key: key,
-      useGet: _getCallback.contains(task.storageType),
-    );
+    try {
+      await api.completeS3LikeUpload(
+        policyType: task.storageType,
+        sessionId: task.sessionId!,
+        key: key,
+        useGet: _getCallback.contains(task.storageType),
+      );
+    } on ApiException catch (e) {
+      // Cloudreve 在回调处理异常时常返回 {"code":-1,"msg":""}，
+      // 这里补上阶段信息，避免界面只剩一个 error(-1)。
+      throw Exception(tr('完成上传回调失败（code {code}）：{error}',
+          args: {'code': e.code, 'error': e.message}));
+    }
   }
 }
+
+
+/// XML 文本转义（ETag 一般只有引号和十六进制字符，仍做防御）。
+String _xmlEscape(String value) => value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
