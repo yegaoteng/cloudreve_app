@@ -96,7 +96,11 @@ class UploadTask {
   final bool relay;
   final String? callbackSecret;
 
-  /// 当前使用的上传策略 id（local / onedrive / remote_chunk / ...）。
+  /// 官方 `UploadCredential.upload_urls`：每个分片一个预签名 URL。
+  /// S3/OSS/COS/OBS/KS3 等对象存储策略按顺序取用。
+  final List<String> uploadUrls;
+
+  /// 当前使用的上传策略 id（local / onedrive / remote_chunk / s3_like / ...）。
   final String strategyId;
 
   final DateTime createdAt;
@@ -124,6 +128,7 @@ class UploadTask {
     this.storageType = '',
     this.relay = false,
     this.callbackSecret,
+    this.uploadUrls = const [],
     this.strategyId = '',
     required this.createdAt,
     this.error,
@@ -160,6 +165,7 @@ class UploadTask {
     String? storageType,
     bool? relay,
     String? callbackSecret,
+    List<String>? uploadUrls,
     String? strategyId,
     String? error,
     bool clearError = false,
@@ -186,6 +192,7 @@ class UploadTask {
         storageType: storageType ?? this.storageType,
         relay: relay ?? this.relay,
         callbackSecret: callbackSecret ?? this.callbackSecret,
+        uploadUrls: uploadUrls ?? this.uploadUrls,
         strategyId: strategyId ?? this.strategyId,
         createdAt: createdAt,
         error: clearError ? null : (error ?? this.error),
@@ -212,6 +219,7 @@ class UploadTask {
         'storage_type': storageType,
         'relay': relay,
         'callback_secret': callbackSecret,
+        'upload_urls': uploadUrls,
         'strategy_id': strategyId,
         'created_at': createdAt.toIso8601String(),
         'error': error,
@@ -239,6 +247,9 @@ class UploadTask {
         storageType: json['storage_type'] as String? ?? '',
         relay: json['relay'] as bool? ?? false,
         callbackSecret: json['callback_secret'] as String?,
+        uploadUrls: (json['upload_urls'] as List<dynamic>? ?? [])
+            .whereType<String>()
+            .toList(),
         strategyId: json['strategy_id'] as String? ?? '',
         createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
             DateTime.now(),

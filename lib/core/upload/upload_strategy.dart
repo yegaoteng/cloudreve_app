@@ -218,3 +218,83 @@ class RemoteChunkUploadStrategy extends UploadStrategy {
     );
   }
 }
+
+/// S3 兼容 / 对象存储分片上传策略。
+///
+/// 对齐官方前端 `sendS3LikeCompleteUpload` 与 Cloudreve 上传文档：
+/// 对 S3、KS3、OSS、COS、OBS 等策略，创建会话返回的 `upload_urls`
+/// 是「每个分片一个」的预签名 URL（S3 的 UploadPart），分片用 PUT 直传；
+/// 全部分片完成后调用 `GET|POST /callback/{policyType}/{sessionId}/{key}`
+/// 让服务端完成 MultipartUpload 并落库。
+class S3LikeUploadStrategy extends UploadStrategy {
+  /// 走预签名 URL 的对象存储类型。
+  static const _types = {'s3', 'ks3', 'oss', 'cos', 'obs'};
+
+  /// 回调使用 GET 的类型（官方后端 callback 路由定义）；其余用 POST。
+  static const _getCallback = {'s3', 'ks3', 'cos'};
+
+  @override
+  String get id => 's3_like';
+
+  @override
+  bool canHandle(UploadTask task) {
+    if (task.relay) return false;
+    if (!_types.contains(task.storageType)) return false;
+    return task.uploadUrls.isNotEmpty;
+  }
+
+  @override
+  Future<void> uploadChunk({
+    required CloudreveApi api,
+    required UploadTask task,
+    required int index,
+    required List<int> bytes,
+    required int chunkSize,
+    CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
+  }) async {
+    if (index >= task.uploadUrls.length) {
+      throw Exception(tr(
+        '存储策略只提供了 {count} 个上传地址，无法上传第 {index} 个分片',
+        args: {'count': task.uploadUrls.length, 'index': index + 1},
+      ));
+    }
+    final url = task.uploadUrls[index];
+    AppLogger.log.d(
+      '[S3Like] 分片 $index/${task.uploadUrls.length} PUT ${Uri.parse(url).host}',
+    );
+    // 预签名 URL 的鉴权信息在 query 里，不注入 Authorization 等额外头；
+    // 只覆盖全局 Dio 默认的两个头，避免 application/json 污染签名校验。
+    await api.dio.put<dynamic>(
+      url,
+      data: bytes,
+      options: Options(
+        // 全局 Dio 默认 application/json，会污染预签名请求；二进制分片
+        // 显式改为 octet-stream，且不注入 Authorization 等额外头。
+        headers: const {
+          'Content-Type': 'application/octet-stream',
+          'Accept': '*/*',
+        },
+        sendTimeout: const Duration(minutes: 10),
+        receiveTimeout: const Duration(minutes: 5),
+      ),
+      cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
+    );
+  }
+
+  @override
+  Future<void> completeUpload({
+    required CloudreveApi api,
+    required UploadTask task,
+  }) async {
+    final key = task.callbackSecret ?? '';
+    if (key.isEmpty) throw Exception(tr('对象存储上传缺少回调 key'));
+    await api.completeS3LikeUpload(
+      policyType: task.storageType,
+      sessionId: task.sessionId!,
+      key: key,
+      useGet: _getCallback.contains(task.storageType),
+    );
+  }
+}

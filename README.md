@@ -241,3 +241,8 @@ Release 里的 `cloudreve-<版本>-unsigned.ipa` 是**未签名**包，不能像
 - 只改这一个管理员用户组，其它普通用户组与所有用户个人设置都不动；滑块本身仍仅管理员可见。
 - 保存成功后发 `files_changed` 重新拉目录，服务端 `GET /file` 的 `storage_policy.id` 随即变成新策略的 HashID；上传会话继续取该 HashID 作为 `policy_id`，不会再出现 `unknown policy id`。
 - 选「默认」时不写后台，仅清本地选中，上传回退目录默认策略；后台保存失败会回滚滑块选中态并提示，避免界面与服务端不一致。
+
+## beta.29 S3 兼容策略上传 + 存储策略编辑保存修复
+
+- **「没有适配的上传策略: s3」**：beta.28 修改管理员用户组策略已生效（网页端上传正常、后台显示 s3 兼容），但 App 的上传策略列表只有 local / onedrive / remote_chunk，且 remote_chunk 明确排除 s3。新增 `S3LikeUploadStrategy`：按官方上传文档和 `sendS3LikeCompleteUpload`，用创建会话返回的 `upload_urls`（每个分片一个预签名 URL，S3 UploadPart）逐个 PUT 直传二进制分片，覆盖全局 Dio 默认的 `application/json`，不注入 Authorization 等可能破坏签名的头；全部完成后按后端 callback 路由调用 `GET /callback/s3/{sessionId}/{key}`（ks3/cos 同 GET，oss/obs 用 POST）。`UploadTask` 持久化完整 `upload_urls` 列表以支持断点续传。
+- **「保存失败: JSON marshall error」**：存储策略编辑页保存时把 `GET /admin/policy/{id}` 的完整回传实体原样提交，而 ent 有时把 `settings` 以 JSON 字符串返回（官方 `StoragePolicy.settings` 是对象），还夹杂 `edges`、`created_at` 等只读元数据；Go 端反序列化 `UpsertStoragePolicyService` 失败。现在加载与提交时统一把 settings 还原成 Map、容器非 Map 时重建、提交只保留官方 `StoragePolicy` 可写字段白名单（id/name/type/server/bucket_name/.../settings），数值统一转 int。

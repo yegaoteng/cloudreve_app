@@ -355,7 +355,7 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
   @override
   void initState() {
     super.initState();
-    _raw = _deepCopy(widget.initial ?? {});
+    _raw = _normalizePolicy(_deepCopy(widget.initial ?? {}));
     _flat = _flatten(_raw);
     _id = widget.initial?['id']?.toString();
     _sync();
@@ -365,6 +365,54 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
 
   Map<String, dynamic> _deepCopy(Map<String, dynamic> src) =>
       jsonDecode(jsonEncode(src)) as Map<String, dynamic>;
+
+  /// 官方 `StoragePolicy.settings` 是 `PolicySetting` 对象，但后台详情接口
+  /// （`GetStoragePolicyResponse` / ent）有时把 settings 以 JSON 字符串返回。
+  /// 若原样回传给 `PUT /admin/policy/{id}`，Go 端反序列化
+  /// `UpsertStoragePolicyService` 会报 "JSON marshall error"。
+  /// 这里统一把 settings 还原成 Map，并剔除服务端回传的只读元数据。
+  Map<String, dynamic> _normalizePolicy(Map<String, dynamic> src) {
+    if (widget.wrapKey != 'policy') return src;
+    final out = Map<String, dynamic>.from(src);
+    final settings = out['settings'];
+    if (settings is String) {
+      try {
+        final decoded = jsonDecode(settings);
+        out['settings'] =
+            decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{};
+      } catch (_) {
+        out['settings'] = <String, dynamic>{};
+      }
+    } else if (settings is Map) {
+      out['settings'] = Map<String, dynamic>.from(settings);
+    } else if (settings != null) {
+      out['settings'] = <String, dynamic>{};
+    }
+    return out;
+  }
+
+  /// 提交存储策略时只保留官方 `StoragePolicy` 的可写字段。
+  Map<String, dynamic> _sanitizePolicy(Map<String, dynamic> entity) {
+    const allowed = {
+      'id', 'name', 'type', 'server', 'bucket_name', 'is_private',
+      'access_key', 'secret_key', 'max_size', 'auto_rename',
+      'dir_name_rule', 'file_name_rule', 'node_id', 'settings',
+    };
+    final out = <String, dynamic>{};
+    entity.forEach((key, value) {
+      if (!allowed.contains(key)) return;
+      if (value is num && value == value.roundToDouble()) {
+        out[key] = value.toInt();
+      } else {
+        out[key] = value;
+      }
+    });
+    final settings = out['settings'];
+    out['settings'] = settings is Map
+        ? Map<String, dynamic>.from(settings)
+        : <String, dynamic>{};
+    return out;
+  }
 
   Map<String, dynamic> _flatten(Map<String, dynamic> src) {
     final out = <String, dynamic>{};
@@ -505,7 +553,7 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
           await ref.read(apiProvider).adminGetDetail(widget.apiPath, _id!);
       if (mounted) {
         setState(() {
-          _raw = _deepCopy(detail);
+          _raw = _normalizePolicy(_deepCopy(detail));
           _flat = _flatten(_raw);
           _sync();
         });
@@ -540,7 +588,7 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
   /// 官方 GroupSettingWrapper.submit：提交完整实体（不是 diff），
   /// 权限位重新编码成 base64 boolset，edges 只带 storage_policies.id。
   Map<String, dynamic> _collect() {
-    final entity = _deepCopy(_raw);
+    final entity = _normalizePolicy(_deepCopy(_raw));
     final bits = decodeBoolset(_text(_flatValue('permissions')));
     String? permissions;
     for (final section in _sections) {
@@ -624,6 +672,7 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
       }
     }
     if (permissions != null) entity['permissions'] = permissions;
+    if (widget.wrapKey == 'policy') return _sanitizePolicy(entity);
     return entity;
   }
 
@@ -635,8 +684,12 @@ class _AdminEditPageState extends ConsumerState<AdminEditPage> {
     }
     final parent = path.substring(0, i);
     final child = path.substring(i + 1);
-    final nested = entity.putIfAbsent(parent, () => <String, dynamic>{});
-    if (nested is Map) nested[child] = value;
+    Object? nested = entity[parent];
+    if (nested is! Map) {
+      nested = <String, dynamic>{};
+      entity[parent] = nested;
+    }
+    (nested as Map)[child] = value;
   }
 
   Future<void> _save() async {

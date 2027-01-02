@@ -31,6 +31,7 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
             [
               LocalUploadStrategy(),
               OneDriveUploadStrategy(),
+              S3LikeUploadStrategy(),
               RemoteChunkUploadStrategy(),
             ];
 
@@ -302,6 +303,7 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
           uploadedBytes: 0,
           uploadUrl:
               session.uploadUrls.isNotEmpty ? session.uploadUrls.first : '',
+          uploadUrls: session.uploadUrls,
           credential: session.credential ?? '',
           storageType: session.storagePolicyType ?? '',
           relay: session.relay,

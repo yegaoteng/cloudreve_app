@@ -1018,6 +1018,23 @@ class CloudreveApi {
   }
 
   /// 通知 Cloudreve OneDrive 文件已完成上传。
+  /// 完成 S3 类对象存储上传（官方 sendS3LikeCompleteUpload）。
+  ///
+  /// 后端 callback 路由：s3 / ks3 / cos 用 GET，oss / obs 用 POST。
+  Future<void> completeS3LikeUpload({
+    required String policyType,
+    required String sessionId,
+    required String key,
+    bool useGet = true,
+  }) async {
+    final path = 'callback/$policyType/$sessionId/$key';
+    if (useGet) {
+      await _get(path);
+    } else {
+      await _post(path, retryOnUnauthorized: false);
+    }
+  }
+
   Future<void> completeOneDriveUpload({
     required String sessionId,
     required String key,

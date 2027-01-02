@@ -679,6 +679,9 @@ class AppLocalizations {
     '本地文件不存在：{path}': 'Local file not found: {path}',
     '创建上传会话失败': 'Failed to create upload session',
     '没有适配的上传策略：{type}': 'No suitable upload strategy: {type}',
+    '存储策略只提供了 {count} 个上传地址，无法上传第 {index} 个分片':
+        'Only {count} upload URL(s) provided; cannot upload chunk {index}',
+    '对象存储上传缺少回调 key': 'Missing callback key for object storage upload',
     '本地文件可能已改变，请重新添加文件后再上传':
         'The local file may have changed. Add it again before uploading.',
     ' · {count} 个排队中': ' · {count} queued',
