@@ -259,3 +259,14 @@ Release 里的 `cloudreve-<版本>-unsigned.ipa` 是**未签名**包，不能像
 - 合并成功后才调用 `GET /callback/s3/{session_id}/{callback_secret}`（ks3/cos GET，oss/obs POST）落库；
 - `UploadTask` 持久化 `completeURL` 与 `etags` 支持断点续传；beta.29 残留的旧 S3 任务因缺少这两个字段会强制重建上传会话；
 - 空 message 的 ApiException 现在显示「服务端返回错误（code -1）」，回调失败再带上阶段说明，不再只有一个无信息的 error(-1)。
+
+## beta.31 修复 S3 上传最后一步 403
+
+beta.30 装好后分片全部传到 100%，但在「合并分片 / 回调」阶段报 `DioException [bad response] ... status code of 403`。根因是 App 复用了全局 Dio：它在构造时把 `Authorization: Bearer <JWT>`、`Accept: application/json`、`Content-Type: application/json` 写进 `dio.options.headers`，于是这些头也被带到**外部 S3 预签名 URL** 上。AWS SigV4 预签名的鉴权在 query 里，多一个 Bearer Authorization 会让不少 S3 兼容实现改按 Authorization 头解析签名，导致 SignatureDoesNotMatch / AccessDenied → 403。分片 PUT 有时被容忍，CompleteMultipartUpload 则通常直接拒绝；另外 Cloudflare / 反代也可能按未知头拒绝。
+
+修复：
+- 新增预签名 URL 专用的干净 Dio（无全局头、无鉴权/日志拦截器，证书信任仍走全局 HttpOverrides/TlsTrustManager），分片 PUT 与合并分片 POST 都改用它；
+- 合并分片对齐 Cloudreve v4 的 S3 完成实现，只设 `Content-Type: application/xml`，响应按纯文本读取；
+- 所有预签名请求的异常都带上阶段（上传分片 N / 合并分片）、HTTP 状态码和 S3 返回的 XML 错误体；回调阶段异常同样包装，不再只显示一个裸的 `DioException [bad response]` 或 `error(-1)`。
+
+这样即使仍失败，详情里会直接出现 `SignatureDoesNotMatch`、`AccessDenied`、`RequestTimeTooSkewed` 等具体原因，便于按存储端配置定位。

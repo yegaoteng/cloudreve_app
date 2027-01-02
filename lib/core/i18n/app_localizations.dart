@@ -691,6 +691,13 @@ class AppLocalizations {
     '合并分片失败：{error}': 'Failed to complete multipart upload: {error}',
     '完成上传回调失败（code {code}）：{error}':
         'Upload callback failed (code {code}): {error}',
+    '完成上传回调失败：{error}': 'Upload callback failed: {error}',
+    '预签名请求失败（{stage}，HTTP {code}）：{error}':
+        'Presigned request failed ({stage}, HTTP {code}): {error}',
+    '预签名请求失败（{stage}）：{error}':
+        'Presigned request failed ({stage}): {error}',
+    '上传分片 {index}': 'Uploading part {index}',
+    '合并分片': 'Completing multipart upload',
     '本地文件可能已改变，请重新添加文件后再上传':
         'The local file may have changed. Add it again before uploading.',
     ' · {count} 个排队中': ' · {count} queued',

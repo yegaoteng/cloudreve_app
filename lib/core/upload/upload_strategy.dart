@@ -234,6 +234,43 @@ class RemoteChunkUploadStrategy extends UploadStrategy {
 /// 全部分片完成后调用 `GET|POST /callback/{policyType}/{sessionId}/{key}`
 /// 让服务端完成 MultipartUpload 并落库。
 class S3LikeUploadStrategy extends UploadStrategy {
+  /// 预签名 URL 专用 Dio：不继承全局 `Authorization: Bearer <JWT>`、
+  /// `Accept: application/json` 等头，也不挂日志/鉴权拦截器。
+  ///
+  /// AWS SigV4 预签名把鉴权放在 query 里；多带一个 Bearer Authorization
+  /// 会让部分 S3 兼容实现按 Authorization 头解析签名，直接返回 403
+  /// （分片 PUT 可能被容忍，但 CompleteMultipartUpload 常常不行）。
+  /// 证书信任仍由全局 HttpOverrides/TlsTrustManager 统一控制。
+  static final Dio _presigned = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(minutes: 10),
+        sendTimeout: const Duration(minutes: 10),
+        // 只把 2xx 与 3xx 视为成功，便于取出错误响应体里的 S3 XML。
+        validateStatus: (status) => status != null && status < 400,
+      ));
+
+  /// 从失败响应里摘出可读的 S3 错误体（XML/JSON/纯文本）。
+  static String _errorBody(Object? data) {
+    final raw = data?.toString() ?? '';
+    if (raw.isEmpty) return '';
+    return raw.length > 400 ? '${raw.substring(0, 400)}…' : raw;
+  }
+
+  /// 把预签名请求的错误包装成带阶段、状态码与 S3 错误体的信息。
+  static Exception _signedError(String stage, Object e) {
+    if (e is DioException) {
+      final status = e.response?.statusCode;
+      final body = _errorBody(e.response?.data);
+      return Exception(tr('预签名请求失败（{stage}，HTTP {code}）：{error}', args: {
+        'stage': stage,
+        'code': status ?? '-',
+        'error': body.isNotEmpty ? body : (e.message ?? e.type.name),
+      }));
+    }
+    return Exception(tr('预签名请求失败（{stage}）：{error}',
+        args: {'stage': stage, 'error': '$e'}));
+  }
+
   /// 走预签名 URL 的对象存储类型。
   static const _types = {'s3', 'ks3', 'oss', 'cos', 'obs'};
 
@@ -272,22 +309,23 @@ class S3LikeUploadStrategy extends UploadStrategy {
     );
     // 预签名 URL 的鉴权信息在 query 里，不注入 Authorization 等额外头；
     // 只覆盖全局 Dio 默认的两个头，避免 application/json 污染签名校验。
-    final response = await api.dio.put<dynamic>(
-      url,
-      data: bytes,
-      options: Options(
-        // 全局 Dio 默认 application/json，会污染预签名请求；二进制分片
-        // 显式改为 octet-stream，且不注入 Authorization 等额外头。
-        headers: const {
-          'Content-Type': 'application/octet-stream',
-          'Accept': '*/*',
-        },
-        sendTimeout: const Duration(minutes: 10),
-        receiveTimeout: const Duration(minutes: 5),
-      ),
-      cancelToken: cancelToken,
-      onSendProgress: onSendProgress,
-    );
+    late Response<dynamic> response;
+    try {
+      response = await _presigned.put<dynamic>(
+        url,
+        data: bytes,
+        options: Options(
+          headers: const {'Content-Type': 'application/octet-stream'},
+          sendTimeout: const Duration(minutes: 10),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
+      );
+    } catch (e) {
+      if (e is DioException && CancelToken.isCancel(e)) rethrow;
+      throw _signedError(tr('上传分片 {index}', args: {'index': index + 1}), e);
+    }
     // S3 CompleteMultipartUpload 需要每个分片的 ETag；不同兼容实现可能
     // 用 ETag 或 x-amz-etag 等响应头名。
     final etag = response.headers.value('etag') ??
@@ -321,22 +359,29 @@ class S3LikeUploadStrategy extends UploadStrategy {
           '<ETag>$etag</ETag></Part>');
     }
     xml.write('</CompleteMultipartUpload>');
-    final complete = await api.dio.post<dynamic>(
-      completeURL,
-      data: xml.toString(),
-      options: Options(
-        headers: const {
-          'Content-Type': 'application/xml',
-          'Accept': '*/*',
-        },
-        sendTimeout: const Duration(minutes: 5),
-        receiveTimeout: const Duration(minutes: 5),
-      ),
-    );
+    late Response<dynamic> complete;
+    try {
+      complete = await _presigned.post<dynamic>(
+        completeURL,
+        data: xml.toString(),
+        options: Options(
+          // 对齐 Cloudreve v4 的 S3 完成实现：只设 application/xml，
+          // 不带 Authorization / Accept / Bearer 等额外头，避免签名不匹配。
+          headers: const {'Content-Type': 'application/xml'},
+          // S3 返回 XML，避免 Dio 按 JSON 解码，保证错误体可读。
+          responseType: ResponseType.plain,
+          sendTimeout: const Duration(minutes: 5),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+      );
+    } catch (e) {
+      throw _signedError(tr('合并分片'), e);
+    }
     // 部分 S3 兼容实现在合并失败时仍返回 200 + XML 错误体。
     final completeBody = complete.data?.toString() ?? '';
     if (completeBody.contains('<Error>')) {
-      throw Exception(tr('合并分片失败：{error}', args: {'error': completeBody}));
+      throw Exception(tr('合并分片失败：{error}',
+          args: {'error': _errorBody(completeBody)}));
     }
     final key = task.callbackSecret ?? '';
     if (key.isEmpty) throw Exception(tr('对象存储上传缺少回调 key'));
@@ -352,6 +397,8 @@ class S3LikeUploadStrategy extends UploadStrategy {
       // 这里补上阶段信息，避免界面只剩一个 error(-1)。
       throw Exception(tr('完成上传回调失败（code {code}）：{error}',
           args: {'code': e.code, 'error': e.message}));
+    } catch (e) {
+      throw Exception(tr('完成上传回调失败：{error}', args: {'error': '$e'}));
     }
   }
 }
