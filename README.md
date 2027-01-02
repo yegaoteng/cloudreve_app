@@ -270,3 +270,13 @@ beta.30 装好后分片全部传到 100%，但在「合并分片 / 回调」阶�
 - 所有预签名请求的异常都带上阶段（上传分片 N / 合并分片）、HTTP 状态码和 S3 返回的 XML 错误体；回调阶段异常同样包装，不再只显示一个裸的 `DioException [bad response]` 或 `error(-1)`。
 
 这样即使仍失败，详情里会直接出现 `SignatureDoesNotMatch`、`AccessDenied`、`RequestTimeTooSkewed` 等具体原因，便于按存储端配置定位。
+
+## beta.32 修复合并分片 SignatureDoesNotMatch
+
+beta.31 的详情已经定位到：分片 100% 上传成功，向 `completeURL` 发合并请求时返回 HTTP 403 + `<Error><Code>SignatureDoesNotMatch</Code></Error>`。SigV4 预签名的签名覆盖「HTTP 方法 + URL 参数 + `X-Amz-SignedHeaders` 列出的头」，因此合并请求与签发时的形状不一致（最常见是 `content-type` 被签入，或 HTTP 库自动追加了 `charset`、`User-Agent`、`Accept-Encoding` 等头）。
+
+修复：
+- 从 `completeURL` 读出 `X-Amz-SignedHeaders`，按是否签入 `content-type` 自适应选择候选请求头（`application/octet-stream` / `application/xml` / 不带），并把 `POST`、`PUT` 两种签发方法纳入候选，任一成功即停止；
+- 合并请求改用 `dart:io HttpClient` 精确发送：清掉自动附加的 `Accept-Encoding` / `User-Agent` / `Accept`，只保留签名要求的头与自动的 `Host` / 显式设置的 `Content-Length`（避免 chunked 传输），证书信任仍走全局 HttpOverrides；
+- XML 里 ETag 保留原始引号（与官方实现一致），只转义 `&`、`<`、`>`，避免某些 S3 兼容端把 `&quot;` 当字面值；
+- 全部候选失败时，错误信息会列出 `X-Amz-SignedHeaders` 以及每种「方法 / Content-Type」组合的状态码与响应体，可直接据此定位签发配置。
