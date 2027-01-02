@@ -363,6 +363,8 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
         final chunkTotal = chunkBase + bytes.length;
         final cancelToken = CancelToken();
         _cancelTokens[id] = cancelToken;
+        // 声明在重试循环之外，供分片成功后落盘 ETag 使用。
+        String? partEtag;
 
         // 分片发送过程中实时更新 uploadedBytes，UI 进度条和速度不再等整个分片结束。
         var sentAll = false;
@@ -385,7 +387,6 @@ class UploadManager extends ChangeNotifier with WidgetsBindingObserver {
           const maxUploadRetries = 3;
           final isOneDrive = current.strategyId == 'onedrive' ||
               current.storageType == 'onedrive';
-          String? partEtag;
           for (var attempt = 0;; attempt++) {
             sentAll = false;
             try {
