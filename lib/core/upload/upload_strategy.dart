@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 
 import '../../models/upload_task.dart';
@@ -245,6 +242,10 @@ class S3LikeUploadStrategy extends UploadStrategy {
   /// （分片 PUT 可能被容忍，但 CompleteMultipartUpload 常常不行）。
   /// 证书信任仍由全局 HttpOverrides/TlsTrustManager 统一控制。
   static final Dio _presigned = Dio(BaseOptions(
+        // 后端 s3.go 签发 completeURL / upload_urls 时都把
+        // Content-Type 设成 application/octet-stream 再 Presign，
+        // 它会被写进 X-Amz-SignedHeaders，请求必须带同样的值。
+        contentType: 'application/octet-stream',
         connectTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(minutes: 10),
         sendTimeout: const Duration(minutes: 10),
@@ -362,56 +363,36 @@ class S3LikeUploadStrategy extends UploadStrategy {
           '<ETag>$etag</ETag></Part>');
     }
     xml.write('</CompleteMultipartUpload>');
-    final uri = Uri.parse(completeURL);
-    // SigV4 预签名的签名覆盖「方法 + URL 参数 + X-Amz-SignedHeaders 列出的头」。
-    // 分片 PUT 能成功、合并 POST 却 SignatureDoesNotMatch，通常就是
-    // completeURL 签入了 content-type（或值不同于 application/xml）。
-    // 这里读出签入的头，按最可能的值依次尝试，且用 dart:io 精确控制
-    // 请求头（不附加 Accept / User-Agent / Accept-Encoding / Bearer）。
-    final signed = uri.queryParameters['X-Amz-SignedHeaders'] ?? '';
-    final signedHeaders = signed
-        .toLowerCase()
-        .split(';')
-        .where((s) => s.isNotEmpty)
-        .toSet();
-    final signsContentType = signedHeaders.contains('content-type');
-    final candidates = signsContentType
-        ? <String?>['application/octet-stream', 'application/xml', null]
-        : <String?>[null, 'application/xml', 'application/octet-stream'];
-    final body = xml.toString();
-    final attempts = <String>[];
-    var merged = false;
-    // S3 标准的 CompleteMultipartUpload 是 POST，但个别兼容实现/签发逻辑
-    // 用 PUT；方法也是签名的一部分，所以一并纳入候选。
-    outer:
-    for (final method in const ['POST', 'PUT']) {
-      for (final contentType in candidates) {
-        final tag = '$method / ${contentType ?? '无 Content-Type'}';
-        late _CompleteResult result;
-        try {
-          result = await _postComplete(uri, body, contentType,
-              method: method);
-        } catch (e) {
-          attempts.add('$tag: $e');
-          continue;
-        }
-        if (result.status >= 200 &&
-            result.status < 300 &&
-            !result.body.contains('<Error>')) {
-          merged = true;
-          break outer;
-        }
-        attempts.add('$tag: HTTP ${result.status} '
-            '${_errorBody(result.body)}');
-      }
+    // 1:1 对齐官方前端 `s3.ts` 的 afterUpload 与
+    // `core/api/index.ts` 的 s3LikeFinishUpload：
+    //   POST completeURL, Content-Type: application/octet-stream,
+    //   body = <CompleteMultipartUpload>...
+    // 后端 `pkg/filemanager/driver/s3/s3.go` 在 Presign 前也是
+    //   signedReq.HTTPRequest.Header.Set("Content-Type", "application/octet-stream")
+    // 所以这个头是签名的一部分，改成 application/xml 或不带都会
+    // SignatureDoesNotMatch（这正是网页能传、App 不能传的原因）。
+    late Response<dynamic> complete;
+    try {
+      complete = await _presigned.post<dynamic>(
+        completeURL,
+        data: xml.toString(),
+        options: Options(
+          headers: const {'Content-Type': 'application/octet-stream'},
+          // S3 返回 XML，按纯文本读取以便展示错误体。
+          responseType: ResponseType.plain,
+          validateStatus: (status) => status == 200,
+          sendTimeout: const Duration(minutes: 5),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+      );
+    } catch (e) {
+      throw _signedError(tr('合并分片'), e);
     }
-    if (!merged) {
-      throw Exception(tr('合并分片失败（已尝试 {count} 种请求头，'
-          'X-Amz-SignedHeaders={headers}）：{error}', args: {
-        'count': attempts.length,
-        'headers': signed.isEmpty ? '未知' : signed,
-        'error': attempts.join(' | '),
-      }));
+    // 部分 S3 兼容实现在合并失败时仍返回 200 + XML 错误体。
+    final completeBody = complete.data?.toString() ?? '';
+    if (completeBody.contains('<Error>')) {
+      throw Exception(tr('合并分片失败：{error}',
+          args: {'error': _errorBody(completeBody)}));
     }
     final key = task.callbackSecret ?? '';
     if (key.isEmpty) throw Exception(tr('对象存储上传缺少回调 key'));
@@ -434,44 +415,6 @@ class S3LikeUploadStrategy extends UploadStrategy {
 }
 
 
-
-/// 合并分片的原始响应。
-class _CompleteResult {
-  final int status;
-  final String body;
-
-  const _CompleteResult(this.status, this.body);
-}
-
-/// 向预签名 completeURL 发合并请求，精确控制参与签名的请求头。
-///
-/// 用 dart:io 而非 Dio：Dio/HttpClient 会自动附加 Accept-Encoding、
-/// User-Agent、Accept 等头，若服务端把这些头签进去就会
-/// SignatureDoesNotMatch；这里全部清掉，只保留签名要求的最小集合
-/// 与自动生成的 Host / Content-Length。
-Future<_CompleteResult> _postComplete(
-    Uri uri, String xml, String? contentType,
-    {String method = 'POST'}) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-  try {
-    final request = await client.openUrl(method, uri);
-    request.headers.removeAll('accept-encoding');
-    request.headers.removeAll('user-agent');
-    request.headers.removeAll('accept');
-    if (contentType != null) {
-      request.headers.set('content-type', contentType);
-    }
-    final bytes = utf8.encode(xml);
-    // 必须显式设置长度，否则 dart:io 会用 chunked 传输，S3 不接受。
-    request.contentLength = bytes.length;
-    request.add(bytes);
-    final response = await request.close();
-    final body = await response.transform(utf8.decoder).join();
-    return _CompleteResult(response.statusCode, body);
-  } finally {
-    client.close(force: true);
-  }
-}
 
 /// XML 文本转义（ETag 一般只有引号和十六进制字符，仍做防御）。
 String _xmlEscape(String value) => value

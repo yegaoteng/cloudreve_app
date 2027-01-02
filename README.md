@@ -280,3 +280,15 @@ beta.31 的详情已经定位到：分片 100% 上传成功，向 `completeURL` 
 - 合并请求改用 `dart:io HttpClient` 精确发送：清掉自动附加的 `Accept-Encoding` / `User-Agent` / `Accept`，只保留签名要求的头与自动的 `Host` / 显式设置的 `Content-Length`（避免 chunked 传输），证书信任仍走全局 HttpOverrides；
 - XML 里 ETag 保留原始引号（与官方实现一致），只转义 `&`、`<`、`>`，避免某些 S3 兼容端把 `&quot;` 当字面值；
 - 全部候选失败时，错误信息会列出 `X-Amz-SignedHeaders` 以及每种「方法 / Content-Type」组合的状态码与响应体，可直接据此定位签发配置。
+
+## beta.33 按官方前端源码 1:1 修正 S3 合并分片
+
+对照官方源码（前端仓库 `cloudreve/frontend`、后端 `cloudreve/Cloudreve`）：
+
+- `frontend/src/component/Uploader/core/uploader/s3.ts` 的 `afterUpload()`：先 `s3LikeFinishUpload(session.completeURL, false, chunkProgress, cancelToken)`，再 `s3LikeUploadCallback(session_id, callback_secret, PolicyType.s3)`。
+- `frontend/src/component/Uploader/core/api/index.ts` 的 `s3LikeFinishUpload()`：**POST** `completeURL`，`headers: {"content-type": "application/octet-stream"}`，`data` 为 `encodePartsXML(chunks)` 生成的 `<CompleteMultipartUpload><Part><PartNumber>n</PartNumber><ETag>...</ETag></Part>...</CompleteMultipartUpload>`，`validateStatus: status == 200`。
+- `frontend/src/component/Uploader/core/api/index.ts` 的 `s3LikeUploadChunk()`：**PUT** `upload_urls[index]`，同样 `content-type: application/octet-stream`，取响应头 `etag`。
+- 后端 `pkg/filemanager/driver/s3/s3.go` 的 `Token()` 在 `Presign` 前对分片和合并请求都执行了 `signedReq.HTTPRequest.Header.Set("Content-Type", "application/octet-stream")`，该头因此进入 `X-Amz-SignedHeaders`，客户端请求的值必须完全一致。
+- `frontend/src/api/api.ts` 的 `sendS3LikeCompleteUpload()`：`GET /callback/{policyType}/{sessionID}/{sessionKey}`，`sessionKey` 即 `callback_secret`。
+
+beta.31 用 `application/xml` 发合并请求 → 403 SignatureDoesNotMatch；beta.32 改成按签入头自适应试错，绕了弯路。本版删除自适应与 dart:io 自定义请求，改回与官方前端完全一致的形状：预签名专用 Dio 固定 `contentType: application/octet-stream`，POST 合并 + XML body，仅接受 200，再 GET 回调落库。错误包装保留（阶段、HTTP 码、S3 XML 错误体）。

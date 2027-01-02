@@ -689,10 +689,6 @@ class AppLocalizations {
     '分片 ETag 记录不完整，请重新上传':
         'Part ETag records are incomplete; please upload again',
     '合并分片失败：{error}': 'Failed to complete multipart upload: {error}',
-    '合并分片失败（已尝试 {count} 种请求头，'
-        'X-Amz-SignedHeaders={headers}）：{error}':
-        'Failed to complete multipart upload (tried {count} header sets, '
-        'X-Amz-SignedHeaders={headers}): {error}',
     '完成上传回调失败（code {code}）：{error}':
         'Upload callback failed (code {code}): {error}',
     '完成上传回调失败：{error}': 'Upload callback failed: {error}',
